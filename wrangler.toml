@@ -1,0 +1,19 @@
+name = "as5211314-ledger"
+pages_build_output_dir = "./public"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Passkeys (Face ID) are bound to this domain.
+RP_ID = "as5211314-ledger.pages.dev"
+RP_NAME = "記帳本"
+# Cloudflare Access protects /setup only.
+ACCESS_TEAM_DOMAIN = "as5211314.cloudflareaccess.com"
+# "Application Audience (AUD) Tag" of the Access application "as5211314-ledger - Cloudflare Pages".
+ACCESS_AUD = "2c76d4d8bc8edbc396f121e794bd2e8ce816735033dac75beb8a6272245092eb"
+# ALLOWED_EMAILS is set as a secret: npx wrangler pages secret put ALLOWED_EMAILS
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ledger-db"
+database_id = "899b5a4e-45ab-41b2-a094-7f46021fdc4a"
