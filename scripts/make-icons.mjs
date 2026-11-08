@@ -1,12 +1,17 @@
-// Draws the app icon (a ledger page with a coin) and writes PNGs. Run: node scripts/make-icons.mjs
+// Draws the app icon (our capybara soaking in a hot spring with a yuzu) and writes PNGs.
+// Run: node scripts/make-icons.mjs
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
-const BG = [15, 118, 110];
-const PAGE = [255, 255, 255];
-const LINE = [153, 214, 205];
-const COIN = [245, 158, 11];
-const COIN_IN = [253, 230, 138];
+const BG = [159, 211, 234];
+const FUR = [185, 133, 82];
+const FUR_DARK = [147, 99, 58];
+const SNOUT = [166, 114, 70];
+const INK = [59, 38, 20];
+const BLUSH = [232, 150, 122];
+const YUZU = [244, 169, 59];
+const LEAF = [107, 165, 57];
+const WATER = [214, 239, 249];
 
 // Shapes in a 0..1 coordinate space; later shapes paint over earlier ones.
 const inRoundRect = (x, y, x0, y0, x1, y1, r) => {
@@ -16,13 +21,23 @@ const inRoundRect = (x, y, x0, y0, x1, y1, r) => {
   return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
 };
 const inCircle = (x, y, cx, cy, r) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
+const inEllipse = (x, y, cx, cy, rx, ry, angle) => {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const dx = x - cx, dy = y - cy;
+  const u = dx * c + dy * s, v = -dx * s + dy * c;
+  return (u / rx) ** 2 + (v / ry) ** 2 <= 1;
+};
 
 const layers = [
-  [PAGE, (x, y) => inRoundRect(x, y, 0.24, 0.2, 0.7, 0.8, 0.05)],
-  [LINE, (x, y) => [0.36, 0.48, 0.6].some((ly) => inRoundRect(x, y, 0.32, ly - 0.022, 0.62, ly + 0.022, 0.022))],
-  [COIN, (x, y) => inCircle(x, y, 0.7, 0.7, 0.155)],
-  [COIN_IN, (x, y) => inCircle(x, y, 0.7, 0.7, 0.1)],
-  [COIN, (x, y) => inRoundRect(x, y, 0.685, 0.64, 0.715, 0.76, 0.012)],
+  [FUR_DARK, (x, y) => inCircle(x, y, 0.31, 0.33, 0.07) || inCircle(x, y, 0.69, 0.33, 0.07)],
+  [FUR, (x, y) => inRoundRect(x, y, 0.22, 0.28, 0.78, 0.92, 0.2)],
+  [SNOUT, (x, y) => inRoundRect(x, y, 0.33, 0.57, 0.67, 0.86, 0.12)],
+  [INK, (x, y) => inCircle(x, y, 0.44, 0.63, 0.024) || inCircle(x, y, 0.56, 0.63, 0.024)],
+  [INK, (x, y) => inCircle(x, y, 0.37, 0.48, 0.03) || inCircle(x, y, 0.63, 0.48, 0.03)],
+  [BLUSH, (x, y) => inCircle(x, y, 0.29, 0.6, 0.04) || inCircle(x, y, 0.71, 0.6, 0.04)],
+  [YUZU, (x, y) => inCircle(x, y, 0.5, 0.22, 0.1)],
+  [LEAF, (x, y) => inEllipse(x, y, 0.585, 0.115, 0.075, 0.03, -0.5)],
+  [WATER, (x, y) => y > 0.8 + 0.015 * Math.sin(x * 25)],
 ];
 
 function render(size) {

@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>記帳本</title>
-  <meta name="theme-color" content="#0f766e">
+  <meta name="theme-color" content="#FBF6EE" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17120D" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="記帳本">
@@ -15,46 +16,39 @@
   <script type="module" src="/js/app.js"></script>
 </head>
 <body>
-  <main class="wrap">
+  <div id="loading-view" class="wrap center-screen">
+    <p class="muted">載入中…</p>
+  </div>
+
+  <div id="login-view" class="wrap" hidden>
     <header class="top">
       <img src="/icons/icon-192.png" alt="" class="logo">
       <div>
         <h1>記帳本</h1>
-        <p class="sub">第一階段：登入測試</p>
+        <p class="sub">我們兩個的小帳本</p>
       </div>
     </header>
-
-    <p id="message" class="message" hidden></p>
-
-    <section id="loading-view" class="card">
-      <p class="muted">載入中…</p>
-    </section>
-
-    <section id="login-view" class="card" hidden>
-      <h2>登入</h2>
-      <p class="muted">用這支手機的 Face ID 登入。</p>
+    <p id="login-message" class="message" hidden></p>
+    <section class="card">
+      <div id="login-capy" class="login-capy"></div>
       <button id="login-btn" class="btn primary">用 Face ID 登入</button>
       <a href="/setup/login" class="btn">用 Google 登入</a>
       <p class="hint">第一次使用？請先用 <strong>Safari</strong> 開啟 <a href="/setup">設定頁</a> 建立 Face ID。手機無法使用 Face ID 時，改用 Google 登入。</p>
     </section>
+  </div>
 
-    <section id="home-view" class="card" hidden>
-      <h2>登入成功 🎉</h2>
-      <dl class="info">
-        <dt>名字</dt><dd id="user-name"></dd>
-        <dt>Google 帳號</dt><dd id="user-email"></dd>
-        <dt>登入有效到</dt><dd id="expires"></dd>
-      </dl>
-      <p class="hint">每次打開都會自動延長一年。</p>
-      <div class="actions">
-        <button id="logout-btn" class="btn">登出這支裝置</button>
-        <button id="logout-all-btn" class="btn danger">登出所有裝置</button>
-      </div>
-    </section>
+  <div id="app-view" hidden>
+    <main id="screen" class="wrap screen"></main>
+    <nav class="tabbar" aria-label="主選單">
+      <button data-tab="home"><span class="tab-ico" aria-hidden="true">🏠</span>首頁</button>
+      <button data-tab="list"><span class="tab-ico" aria-hidden="true">🧾</span>明細</button>
+      <button data-tab="stats"><span class="tab-ico" aria-hidden="true">📊</span>統計</button>
+      <button data-tab="budget"><span class="tab-ico" aria-hidden="true">🎯</span>預算</button>
+      <button data-tab="settings"><span class="tab-ico" aria-hidden="true">⚙️</span>設定</button>
+    </nav>
+  </div>
 
-    <footer class="foot">
-      <span>目前開啟方式：<strong id="mode"></strong></span>
-    </footer>
-  </main>
+  <div id="sheet" class="sheet" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>

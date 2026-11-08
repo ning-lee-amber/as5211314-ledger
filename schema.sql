@@ -37,3 +37,44 @@ CREATE TABLE IF NOT EXISTS challenges (
   user_id    INTEGER,
   expires_at INTEGER NOT NULL
 );
+
+-- Phase 2: bookkeeping. Every statement is safe to run again on an existing database.
+
+CREATE TABLE IF NOT EXISTS categories (
+  id         INTEGER PRIMARY KEY,
+  type       TEXT    NOT NULL CHECK (type IN ('expense', 'income')),
+  name       TEXT    NOT NULL,
+  icon       TEXT    NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  archived   INTEGER NOT NULL DEFAULT 0
+);
+
+INSERT OR IGNORE INTO categories (id, type, name, icon, sort_order) VALUES
+  (1, 'expense', '餐飲', '🍜', 1),
+  (2, 'expense', '交通', '🚌', 2),
+  (3, 'expense', '購物', '🛍️', 3),
+  (4, 'expense', '居家', '🏠', 4),
+  (5, 'expense', '娛樂', '🎮', 5),
+  (6, 'expense', '醫療', '💊', 6),
+  (7, 'expense', '學習', '📚', 7),
+  (8, 'expense', '人情', '🎁', 8),
+  (9, 'expense', '其他', '📦', 9),
+  (101, 'income', '薪水', '💰', 1),
+  (102, 'income', '獎金', '🎉', 2),
+  (103, 'income', '投資', '📈', 3),
+  (104, 'income', '其他', '💵', 4);
+
+CREATE TABLE IF NOT EXISTS transactions (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type        TEXT    NOT NULL CHECK (type IN ('expense', 'income')),
+  amount      INTEGER NOT NULL CHECK (amount > 0),   -- whole TWD
+  category_id INTEGER NOT NULL REFERENCES categories(id),
+  date        TEXT    NOT NULL,                      -- YYYY-MM-DD, the user's local date
+  note        TEXT    NOT NULL DEFAULT '',
+  shared      INTEGER NOT NULL DEFAULT 0,            -- 1 = household expense (filter only, no splitting)
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS transactions_date ON transactions(date);
+CREATE INDEX IF NOT EXISTS transactions_user_date ON transactions(user_id, date);
