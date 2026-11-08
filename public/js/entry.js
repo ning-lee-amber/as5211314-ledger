@@ -25,7 +25,8 @@ export function openEntry({ type = 'expense', txn = null, categories, onDone }) 
     shared: txn?.shared ?? false,
     busy: false,
   };
-  const catsOf = (t) => categories.filter((c) => c.type === t);
+  // Hidden categories stay out of the picker, except the one an existing record already uses.
+  const catsOf = (t) => categories.filter((c) => c.type === t && (!c.archived || c.id === txn?.category_id));
   if (!catsOf(s.type).some((c) => c.id === s.categoryId)) s.categoryId = catsOf(s.type)[0]?.id ?? null;
 
   function render() {

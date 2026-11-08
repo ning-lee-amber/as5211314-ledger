@@ -1,4 +1,5 @@
 import { requireSession } from '../../lib/auth.js';
+import { categoryJson } from '../../lib/categories.js';
 import { isValidMonth, nextMonth, toJson } from '../../lib/transactions.js';
 import { error, json } from '../../lib/util.js';
 
@@ -12,14 +13,16 @@ export async function onRequestGet({ request, env }) {
   const month = new URL(request.url).searchParams.get('month');
   if (!isValidMonth(month)) return error('月份格式不正確', 400, auth.headers);
 
-  const [txns, people, categories] = await env.DB.batch([
+  const [txns, people, categories, budgets] = await env.DB.batch([
     env.DB.prepare(
       `SELECT id, user_id, type, amount, category_id, date, note, shared
          FROM transactions WHERE date >= ? AND date < ?
         ORDER BY date DESC, id DESC`
     ).bind(`${month}-01`, `${nextMonth(month)}-01`),
     env.DB.prepare('SELECT id, name FROM users ORDER BY id'),
-    env.DB.prepare('SELECT id, type, name, icon FROM categories WHERE archived = 0 ORDER BY type, sort_order, id'),
+    // Hidden categories are included so old records still show their name; the page hides them in pickers.
+    env.DB.prepare('SELECT id, type, name, icon, archived FROM categories ORDER BY type, sort_order, id'),
+    env.DB.prepare('SELECT user_id, category_id, amount FROM budgets'),
   ]);
 
   return json(
@@ -27,7 +30,8 @@ export async function onRequestGet({ request, env }) {
       month,
       me: { id: me.id, name: me.name },
       people: people.results.map((p) => ({ id: p.id, name: p.name, me: p.id === me.id })),
-      categories: categories.results,
+      categories: categories.results.map(categoryJson),
+      budgets: budgets.results,
       transactions: txns.results.map((r) => toJson(r, me.id)),
     },
     200,

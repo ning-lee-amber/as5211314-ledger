@@ -78,3 +78,13 @@ CREATE TABLE IF NOT EXISTS transactions (
 );
 CREATE INDEX IF NOT EXISTS transactions_date ON transactions(date);
 CREATE INDEX IF NOT EXISTS transactions_user_date ON transactions(user_id, date);
+
+-- Phase 3: budgets. Set once and reused every month until changed.
+-- category_id 0 = the person's monthly total budget; otherwise an expense category.
+CREATE TABLE IF NOT EXISTS budgets (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  category_id INTEGER NOT NULL DEFAULT 0,
+  amount      INTEGER NOT NULL CHECK (amount > 0),
+  updated_at  INTEGER NOT NULL,
+  PRIMARY KEY (user_id, category_id)
+);

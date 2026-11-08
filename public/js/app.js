@@ -1,5 +1,7 @@
 import { api, getPasskey, isStandalone, passkeyErrorMessage, passkeysSupported } from './passkey.js';
 import { capybara } from './capybara.js';
+import { openCategories } from './categories.js';
+import { PALETTE, dailyBars, donut } from './charts.js';
 import { openEntry } from './entry.js';
 import { dayHeading, esc, money, monthLabel, monthOf, shiftMonth, shortDay, todayStr } from './format.js';
 
@@ -11,6 +13,8 @@ const state = {
   month: monthOf(todayStr()),
   view: 'mine',        // 'mine' | 'partner' | 'all'
   sharedOnly: false,
+  statsType: 'expense',
+  editingBudget: false,
   data: null,          // /api/ledger response for state.month
 };
 
@@ -60,13 +64,65 @@ function totals(txns) {
   return { income, expense, balance: income - expense };
 }
 
-// Phase 2: the capybara follows the month's balance. Phase 3 switches it to the budget.
-function mood(txns, { income, expense, balance }) {
+// Whose budgets count in the current view: mine, the partner's, or both added together.
+function viewUserIds() {
+  const people = state.data?.people ?? [];
+  if (state.view === 'mine') return people.filter((p) => p.me).map((p) => p.id);
+  if (state.view === 'partner') return people.filter((p) => !p.me).map((p) => p.id);
+  return people.map((p) => p.id);
+}
+
+// { total: number|null, byCat: Map(categoryId -> amount) } for the current view.
+function currentBudget() {
+  const ids = new Set(viewUserIds());
+  const cats = catMap();
+  let total = null;
+  const byCat = new Map();
+  for (const b of state.data?.budgets ?? []) {
+    if (!ids.has(b.user_id)) continue;
+    if (b.category_id === 0) total = (total ?? 0) + b.amount;
+    else if (cats[b.category_id] && !cats[b.category_id].archived) byCat.set(b.category_id, (byCat.get(b.category_id) ?? 0) + b.amount);
+  }
+  return { total, byCat };
+}
+
+function spentByCategory(txns, type = 'expense') {
+  const m = new Map();
+  for (const t of txns) if (t.type === type) m.set(t.category_id, (m.get(t.category_id) ?? 0) + t.amount);
+  return m;
+}
+
+// The capybara follows the budget when one is set, otherwise the month's balance.
+function mood(txns, { income, expense, balance }, budget) {
   if (txns.length === 0) return ['sleeping', '這個月還沒有紀錄，水豚在睡午覺'];
+  if (budget.total) {
+    const left = budget.total - expense;
+    if (left < 0) return ['worried', `超支 ${money(-left)} 元，水豚坐在岸邊發呆`];
+    if (expense >= budget.total * 0.8) return ['ok', `預算只剩 ${money(left)} 元，溫泉水變少了`];
+    return ['relaxed', `還剩 ${money(left)} 元預算，悠哉泡溫泉中`];
+  }
   if (balance < 0) return ['worried', '花得比賺的多，水豚坐在岸邊發呆'];
   if (income > 0 && expense > income * 0.8) return ['ok', '溫泉水變少了，花費快追上收入'];
   return ['relaxed', '悠哉泡溫泉中，結餘很充足'];
 }
+
+// Progress bar with a yuzu riding on the end. ratio may exceed 1 (over budget).
+function budgetBar(ratio) {
+  const pct = Math.min(Math.max(ratio, 0), 1) * 100;
+  const over = ratio > 1 ? ' over' : ratio >= 0.8 ? ' warn' : '';
+  const yuzuX = Math.min(Math.max(pct, 3), 97);
+  return `<svg class="bbar${over}" width="100%" height="24" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ratio * 100)}">
+            <rect class="bbar-track" x="0" y="7" width="100%" height="10" rx="5"/>
+            <rect class="bbar-fill" x="0" y="7" width="${pct.toFixed(1)}%" height="10" rx="5"/>
+            <circle class="bbar-yuzu" cx="${yuzuX.toFixed(1)}%" cy="12" r="8"/>
+            <circle class="bbar-leaf" cx="${(yuzuX + 1.2).toFixed(1)}%" cy="4.5" r="2.6"/>
+          </svg>`;
+}
+
+const daysInMonth = (month) => {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(y, m, 0).getDate();
+};
 
 // ---------- pieces ----------
 function monthBar() {
@@ -106,7 +162,8 @@ const emptyState = (text) => `<div class="empty">${capybara('sleeping', { size: 
 function homeScreen() {
   const txns = visible();
   const sum = totals(txns);
-  const [m, moodText] = mood(txns, sum);
+  const budget = currentBudget();
+  const [m, moodText] = mood(txns, sum, budget);
   const cats = catMap();
   const recent = txns.slice(0, 5);
   return `
@@ -127,6 +184,7 @@ function homeScreen() {
       <button class="add-btn expense" data-action="add" data-type="expense">－ 支出</button>
       <button class="add-btn income" data-action="add" data-type="income">＋ 收入</button>
     </div>
+    ${homeBudgetCard(sum, budget, txns, cats)}
     <div class="section-head"><h2>最近紀錄</h2>${txns.length > 5 ? '<button class="link-btn" data-action="go" data-tab="list">看全部 ›</button>' : ''}</div>
     ${recent.length ? `<div class="records">${recent.map((t) => recordRow(t, cats)).join('')}</div>` : `<div class="records">${emptyState('按上面的按鈕記第一筆帳吧')}</div>`}`;
 }
@@ -155,9 +213,172 @@ function listScreen() {
     ${groups || `<div class="records">${emptyState(state.sharedOnly ? '這個月沒有共同支出' : '這個月還沒有紀錄')}</div>`}`;
 }
 
-const soonScreen = (title, text) => `
-  <div class="month-bar"><div class="month">${title}</div></div>
-  <section class="card soon">${capybara('sleeping', { size: 150 })}<h2>即將推出</h2><p class="muted">${text}</p></section>`;
+function homeBudgetCard(sum, budget, txns, cats) {
+  if (!budget.total) {
+    if (state.view !== 'mine') return '';
+    return `<section class="card budget-card">
+      <div class="budget-head"><span class="strong">本月預算</span><span class="muted">還沒有設定</span></div>
+      <p class="hint">設定每月預算後，水豚會跟著預算泡溫泉。</p>
+      <button class="btn" data-action="go" data-tab="budget">設定預算</button></section>`;
+  }
+  const left = budget.total - sum.expense;
+  const spent = spentByCategory(txns);
+  const chips = [...budget.byCat.entries()]
+    .map(([id, amt]) => {
+      const r = (spent.get(id) ?? 0) / amt;
+      return `<span class="bchip${r > 1 ? ' over' : ''}">${esc(cats[id]?.name ?? '')} ${Math.round(r * 100)}%</span>`;
+    })
+    .join('');
+  return `<button class="card budget-card tappable" data-action="go" data-tab="budget">
+      <span class="budget-head"><span class="strong">本月預算</span>
+        <span class="${left < 0 ? 'over-text' : 'muted'}">${left < 0 ? `超支 ${money(-left)}` : `還剩 ${money(left)}`} / ${money(budget.total)}</span></span>
+      ${budgetBar(sum.expense / budget.total)}
+      ${chips ? `<span class="bchips">${chips}</span>` : ''}
+    </button>`;
+}
+
+function budgetScreen() {
+  if (state.editingBudget) return budgetEditor();
+  const txns = visible();
+  const sum = totals(txns);
+  const budget = currentBudget();
+  const cats = catMap();
+  const spent = spentByCategory(txns);
+  const p = partner();
+  const owner = state.view === 'mine' ? '' : state.view === 'partner' ? `${esc(p?.name ?? '對方')}的預算，只能看` : '兩人的預算加總';
+
+  let main;
+  if (budget.total) {
+    const left = budget.total - sum.expense;
+    const isThisMonth = state.month === monthOf(todayStr());
+    const daysLeft = isThisMonth ? daysInMonth(state.month) - Number(todayStr().slice(8)) + 1 : 0;
+    const perDay = isThisMonth && left > 0 ? `接下來 ${daysLeft} 天，每天可以花約 ${money(Math.floor(left / daysLeft))} 元` : '';
+    main = `<section class="card">
+        <div class="budget-big">
+          <div><div class="muted small">本月已花</div><div class="big">${money(sum.expense)}</div></div>
+          <div class="right"><div class="muted small">預算</div><div class="big muted-num">${money(budget.total)}</div></div>
+        </div>
+        ${budgetBar(sum.expense / budget.total)}
+        <p class="${left < 0 ? 'over-text' : 'muted'} small center">${left < 0 ? `已經超支 ${money(-left)} 元` : `還剩 ${money(left)} 元`}${perDay ? `<br>${perDay}` : ''}</p>
+      </section>`;
+  } else {
+    main = `<section class="card soon">${capybara('sleeping', { size: 130 })}
+        <p class="muted">${state.view === 'mine' ? '還沒有設定每月預算' : '還沒有設定預算'}</p></section>`;
+  }
+
+  const rows = (state.data?.categories ?? [])
+    .filter((c) => c.type === 'expense' && (!c.archived || spent.has(c.id)))
+    .map((c) => ({ c, b: budget.byCat.get(c.id), s: spent.get(c.id) ?? 0 }))
+    .filter((r) => r.b || r.s)
+    .sort((a, b) => (b.b ? 1 : 0) - (a.b ? 1 : 0) || b.s - a.s)
+    .map(({ c, b, s }) => `
+      <div class="cat-budget">
+        <span class="ico" aria-hidden="true">${esc(c.icon)}</span>
+        <div class="body">
+          <div class="cb-top"><span>${esc(c.name)}</span>
+            <span class="${b && s > b ? 'over-text' : 'muted'} small">${money(s)}${b ? ` / ${money(b)}` : ' · 未設定預算'}</span></div>
+          ${b ? budgetBar(s / b) : ''}
+        </div>
+      </div>`)
+    .join('');
+
+  return `
+    ${monthBar()}
+    ${viewToggle()}
+    ${owner ? `<p class="muted small center">${owner}</p>` : ''}
+    ${main}
+    ${rows ? `<div class="section-head"><h2>分類</h2></div><div class="records">${rows}</div>` : ''}
+    ${state.view === 'mine' ? `<button class="btn primary" data-action="edit-budget">${budget.total || budget.byCat.size ? '修改預算' : '設定預算'}</button>
+      <p class="hint center">預算設定一次，之後每個月都會沿用。</p>` : ''}`;
+}
+
+function budgetEditor() {
+  const me = state.data.people.find((p) => p.me);
+  const mine = (state.data.budgets ?? []).filter((b) => b.user_id === me.id);
+  const total = mine.find((b) => b.category_id === 0)?.amount ?? '';
+  const byCat = new Map(mine.filter((b) => b.category_id !== 0).map((b) => [b.category_id, b.amount]));
+  const cats = state.data.categories.filter((c) => c.type === 'expense' && !c.archived);
+  return `
+    <div class="month-bar"><div class="month">設定預算</div></div>
+    <section class="card">
+      <label class="field flush"><span>每月總預算</span>
+        <input class="input" id="b-total" inputmode="numeric" pattern="[0-9]*" placeholder="例如：30000" value="${total}"></label>
+      <p class="hint">設定一次，之後每個月都會沿用，想改再來改。</p>
+    </section>
+    <section class="card">
+      <h2>分類預算（可不填）</h2>
+      <p class="hint">只想控制某些分類就填那幾個，例如餐飲、娛樂。</p>
+      ${cats
+        .map((c) => `
+        <label class="budget-input">
+          <span class="ico" aria-hidden="true">${esc(c.icon)}</span><span class="name">${esc(c.name)}</span>
+          <input class="input" data-cat="${c.id}" inputmode="numeric" pattern="[0-9]*" placeholder="未設定" value="${byCat.get(c.id) ?? ''}">
+        </label>`)
+        .join('')}
+    </section>
+    <p class="form-error" id="b-error"></p>
+    <button class="btn primary" data-action="save-budget">儲存預算</button>
+    <button class="btn" data-action="cancel-budget">取消</button>`;
+}
+
+function statsScreen() {
+  const txns = visible();
+  const type = state.statsType;
+  const cats = catMap();
+  const byCat = [...spentByCategory(txns, type).entries()].sort((a, b) => b[1] - a[1]);
+  const total = byCat.reduce((s, [, v]) => s + v, 0);
+
+  // Biggest 8 categories get their own slice; the rest are grouped as 其他.
+  const top = byCat.slice(0, 8);
+  const rest = byCat.slice(8).reduce((s, [, v]) => s + v, 0);
+  const slices = top.map(([id, v], i) => ({ id, value: v, color: PALETTE[i % PALETTE.length] }));
+  if (rest) slices.push({ id: null, value: rest, color: PALETTE[9] });
+
+  const legend = slices
+    .map((s) => {
+      const c = s.id ? cats[s.id] : { icon: '…', name: '其他分類' };
+      return `<div class="legend-row">
+          <span class="dot" aria-hidden="true"><svg width="12" height="12"><circle cx="6" cy="6" r="6" fill="${s.color}"/></svg></span>
+          <span class="name">${esc(c.icon)} ${esc(c.name)}</span>
+          <span class="pct">${Math.round((s.value / total) * 100)}%</span>
+          <span class="val">${money(s.value)}</span></div>`;
+    })
+    .join('');
+
+  const typeToggle = `<div class="segmented narrow">
+      <button data-action="stats-type" data-v="expense" aria-pressed="${type === 'expense'}">支出</button>
+      <button data-action="stats-type" data-v="income" aria-pressed="${type === 'income'}">收入</button></div>`;
+
+  const pie = total
+    ? `<section class="card"><div class="donut-wrap">${donut(slices, { centerTop: money(total), centerBottom: type === 'expense' ? '本月支出' : '本月收入' })}</div>
+        <div class="legend">${legend}</div></section>`
+    : `<section class="card">${emptyState(type === 'expense' ? '這個月還沒有支出' : '這個月還沒有收入')}</section>`;
+
+  // Daily spending (expenses only).
+  const n = daysInMonth(state.month);
+  const days = Array(n).fill(0);
+  for (const t of txns) if (t.type === 'expense') days[Number(t.date.slice(8)) - 1] += t.amount;
+  const isThisMonth = state.month === monthOf(todayStr());
+  const todayIdx = isThisMonth ? Number(todayStr().slice(8)) - 1 : -1;
+  const spentDays = isThisMonth ? todayIdx + 1 : n;
+  const monthExpense = days.reduce((a, b) => a + b, 0);
+  const peak = days.indexOf(Math.max(...days));
+  const [, mm] = state.month.split('-').map(Number);
+  const daily = monthExpense
+    ? `<section class="card">
+        <h2>每日支出</h2>
+        ${dailyBars(days, { todayIndex: todayIdx })}
+        <div class="daily-facts">
+          <div><span class="muted small">花最多</span><strong>${mm}/${peak + 1}</strong><span class="small">${money(days[peak])} 元</span></div>
+          <div><span class="muted small">平均每天</span><strong>${money(Math.round(monthExpense / spentDays))}</strong><span class="small">元</span></div>
+          <div><span class="muted small">沒花錢</span><strong>${days.slice(0, spentDays).filter((d) => d === 0).length}</strong><span class="small">天</span></div>
+        </div>
+        <p class="hint">虛線是平均每天的花費${isThisMonth ? '，綠色是今天' : ''}。</p>
+      </section>`
+    : '';
+
+  return `${monthBar()}${viewToggle()}${typeToggle}${pie}${daily}`;
+}
 
 function settingsScreen() {
   const exp = new Date(state.me.expiresAt * 1000).toLocaleDateString('zh-TW', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -175,12 +396,17 @@ function settingsScreen() {
       <p class="hint">每次打開記帳本都會自動延長一年。</p>
     </section>
     <section class="card">
+      <h2>分類</h2>
+      <p class="hint">新增、改名、換圖示，或隱藏用不到的分類。兩個人共用同一套分類。</p>
+      <button class="btn" data-action="manage-categories">管理分類</button>
+    </section>
+    <section class="card">
       <h2>登入</h2>
       <button class="btn" data-action="logout">登出這支裝置</button>
       <button class="btn danger" data-action="logout-all">登出所有裝置</button>
       <p class="hint">手機遺失時，可以用另一支手機按「登出所有裝置」，或在電腦開啟 <a href="/setup">設定頁</a>。</p>
     </section>
-    <p class="foot">目前開啟方式：${isStandalone() ? '主畫面 App' : '瀏覽器'} · 第二階段</p>`;
+    <p class="foot">目前開啟方式：${isStandalone() ? '主畫面 App' : '瀏覽器'} · 第三階段</p>`;
 }
 
 function render() {
@@ -192,11 +418,36 @@ function render() {
   const html = {
     home: homeScreen,
     list: listScreen,
-    stats: () => soonScreen('統計', '支出趨勢和分類圓餅圖，會在下一階段推出。'),
-    budget: () => soonScreen('預算', '每月預算和分類預算，會在下一階段推出。到時候水豚會跟著預算泡溫泉。'),
+    stats: statsScreen,
+    budget: budgetScreen,
     settings: settingsScreen,
   }[tab]();
+  if (tab !== 'budget') state.editingBudget = false;
   $('screen').innerHTML = html;
+}
+
+async function saveBudget() {
+  const err = (msg) => ($('b-error').textContent = msg);
+  const num = (v) => (v.trim() === '' ? null : Number(v.trim()));
+  const total = num($('b-total').value);
+  if (total !== null && (!Number.isInteger(total) || total <= 0)) return err('總預算要是正整數');
+  const categories = {};
+  for (const input of document.querySelectorAll('[data-cat]')) {
+    const v = num(input.value);
+    if (v === null) continue;
+    if (!Number.isInteger(v) || v <= 0) return err('分類預算要是正整數');
+    categories[input.dataset.cat] = v;
+  }
+  try {
+    await api('/api/budgets', { method: 'PUT', body: { total, categories } });
+    state.editingBudget = false;
+    await loadLedger();
+    render();
+    toast('預算已儲存');
+  } catch (e) {
+    if (e.status === 401) return showLogin();
+    err(e.message);
+  }
 }
 
 // ---------- actions ----------
@@ -270,12 +521,29 @@ document.addEventListener('click', (e) => {
   else if (a === 'add') openEntry({ type: el.dataset.type, categories: state.data.categories, onDone: afterEntry });
   else if (a === 'open-record') openRecord(Number(el.dataset.id));
   else if (a === 'go') location.hash = el.dataset.tab;
+  else if (a === 'stats-type') { state.statsType = el.dataset.v; render(); }
+  else if (a === 'edit-budget') { state.editingBudget = true; render(); window.scrollTo(0, 0); }
+  else if (a === 'cancel-budget') { state.editingBudget = false; render(); }
+  else if (a === 'save-budget') saveBudget();
+  else if (a === 'manage-categories') openCategories({ categories: state.data.categories, onChange: async () => { await loadLedger(); render(); return state.data.categories; } });
   else if (a === 'save-name') saveName();
   else if (a === 'logout') logout(false);
   else if (a === 'logout-all') logout(true);
 });
 
+// Budget inputs accept digits only.
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'b-total' || e.target.dataset?.cat) {
+    const digits = e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 9);
+    if (digits !== e.target.value) e.target.value = digits;
+  }
+});
+
 window.addEventListener('hashchange', () => {
+  // Leaving a screen closes any open sheet.
+  $('sheet').hidden = true;
+  $('sheet').innerHTML = '';
+  document.body.style.overflow = '';
   if (!$('app-view').hidden) {
     render();
     window.scrollTo(0, 0);
