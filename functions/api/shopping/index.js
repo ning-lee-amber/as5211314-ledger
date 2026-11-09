@@ -1,5 +1,6 @@
 import { requireSession } from '../../../lib/auth.js';
 import { cleanText, shoppingJson } from '../../../lib/extras.js';
+import { notify, othersThan } from '../../../lib/push.js';
 import { error, json, now, readJson, sameOrigin } from '../../../lib/util.js';
 
 const COLS = 'id, text, note, added_by, done, done_at, created_at';
@@ -15,7 +16,7 @@ export async function onRequestGet({ request, env }) {
   return json({ items: [...open.results, ...done.results].map(shoppingJson) }, 200, auth.headers);
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   if (!sameOrigin(request)) return error('來源不正確', 403);
   const auth = await requireSession(env, request);
   if (auth.response) return auth.response;
@@ -34,5 +35,15 @@ export async function onRequestPost({ request, env }) {
   )
     .bind(text, note, auth.s.user.id, now())
     .first();
+  waitUntil(
+    othersThan(env, auth.s.user.id).then((ids) =>
+      notify(env, ids, 'shopping', {
+        title: '記帳本 🛒',
+        body: `${auth.s.user.name} 加了：${text}${note ? `（${note}）` : ''}`,
+        url: '/#shopping',
+        tag: 'shopping',
+      })
+    )
+  );
   return json(shoppingJson(row), 201, auth.headers);
 }

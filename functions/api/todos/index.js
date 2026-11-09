@@ -1,5 +1,6 @@
 import { requireSession } from '../../../lib/auth.js';
 import { cleanText, todoJson } from '../../../lib/extras.js';
+import { notify } from '../../../lib/push.js';
 import { isValidDate } from '../../../lib/transactions.js';
 import { error, json, now, readJson, sameOrigin } from '../../../lib/util.js';
 
@@ -16,7 +17,7 @@ export async function onRequestGet({ request, env }) {
   return json({ todos: [...open.results, ...done.results].map(todoJson) }, 200, auth.headers);
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   if (!sameOrigin(request)) return error('來源不正確', 403);
   const auth = await requireSession(env, request);
   if (auth.response) return auth.response;
@@ -38,5 +39,17 @@ export async function onRequestPost({ request, env }) {
   )
     .bind(text, assignee.id, body.due_date, auth.s.user.id, now())
     .first();
+  // Tell the assignee when someone else gives them a to-do.
+  if (assignee.id !== auth.s.user.id) {
+    const [, m, d] = body.due_date.split('-').map(Number);
+    waitUntil(
+      notify(env, [assignee.id], 'todos', {
+        title: '記帳本 📋',
+        body: `${auth.s.user.name} 交代你：${text}（${m}/${d}）`,
+        url: '/#todos',
+        tag: `todo-${row.id}`,
+      })
+    );
+  }
   return json(todoJson(row), 201, auth.headers);
 }

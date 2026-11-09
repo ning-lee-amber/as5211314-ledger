@@ -4,6 +4,7 @@ import { openCategories } from './categories.js';
 import { PALETTE, dailyBars, donut } from './charts.js';
 import { openEntry } from './entry.js';
 import { EXTRA_ROUTES, createExtras } from './extras.js';
+import { clearBadge, createNotifyCard, registerServiceWorker } from './notify.js';
 import { dayHeading, esc, money, monthLabel, monthOf, shiftMonth, shortDay, todayStr } from './format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -417,6 +418,10 @@ function settingsScreen() {
       <p class="hint">每次打開記帳本都會自動延長一年。</p>
     </section>
     <section class="card">
+      <h2>通知</h2>
+      <div id="push-body"><p class="muted small">載入中…</p></div>
+    </section>
+    <section class="card">
       <h2>分類</h2>
       <p class="hint">新增、改名、換圖示，或隱藏用不到的分類。兩個人共用同一套分類。</p>
       <button class="btn" data-action="manage-categories">管理分類</button>
@@ -452,7 +457,10 @@ function render() {
     : { home: homeScreen, list: listScreen, stats: statsScreen, budget: budgetScreen, settings: settingsScreen }[route]();
   if (route !== 'budget') state.editingBudget = false;
   $('screen').innerHTML = html;
+  if (route === 'settings') notifyCard.render();
 }
+
+const notifyCard = createNotifyCard({ toast: (m) => toast(m) });
 
 // Loads whatever the current screen needs, then draws it.
 async function refreshRoute() {
@@ -566,6 +574,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'open-record') openRecord(Number(el.dataset.id));
   else if (a === 'go') location.hash = el.dataset.tab;
   else if (/^(shop|todo|msg)-/.test(a)) extras.act(a, el);
+  else if (/^push-/.test(a)) notifyCard.act(a);
   else if (a === 'stats-type') { state.statsType = el.dataset.v; render(); }
   else if (a === 'edit-budget') { state.editingBudget = true; render(); window.scrollTo(0, 0); }
   else if (a === 'cancel-budget') { state.editingBudget = false; render(); }
@@ -574,6 +583,12 @@ document.addEventListener('click', (e) => {
   else if (a === 'save-name') saveName();
   else if (a === 'logout') logout(false);
   else if (a === 'logout-all') logout(true);
+});
+
+// Notification type switches in settings.
+document.addEventListener('change', (e) => {
+  const key = e.target.dataset?.pref;
+  if (key) notifyCard.setPref(key, e.target.checked);
 });
 
 // Budget inputs accept digits only.
@@ -605,6 +620,7 @@ document.addEventListener('keydown', (e) => {
 
 // Coming back to the app: pick up what the other person changed, unless you're mid-typing.
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') clearBadge();
   if (document.visibilityState !== 'visible' || $('app-view').hidden || !$('sheet').hidden) return;
   const typing = document.activeElement?.matches?.('input, textarea') && document.activeElement.value;
   if (!typing) refreshRoute();
@@ -643,6 +659,14 @@ async function login() {
   }
 }
 $('login-btn').addEventListener('click', login);
+
+// Tapping a notification opens its screen (e.g. /#board).
+registerServiceWorker((url) => {
+  const hash = new URL(url, location.origin).hash;
+  if (hash && hash !== location.hash) location.hash = hash;
+  else refreshRoute();
+});
+clearBadge();
 
 // ---------- start ----------
 async function start() {

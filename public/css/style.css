@@ -434,3 +434,6 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0 14px; }
 .ask { text-align: center; padding: 4px 4px 0; }
 .ask .capy { margin: 0 auto; }
 .ask h2 { margin-top: 6px; }
+
+/* Notifications card */
+.ok-line { margin: 4px 0 0; font-weight: 600; color: var(--income); }

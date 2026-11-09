@@ -125,3 +125,22 @@ CREATE TABLE IF NOT EXISTS message_reads (
   user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   last_read_id INTEGER NOT NULL DEFAULT 0
 );
+
+-- Notifications: one row per phone that turned notifications on, plus each person's on/off choices.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint   TEXT    NOT NULL UNIQUE,
+  p256dh     TEXT    NOT NULL,
+  auth       TEXT    NOT NULL,
+  user_agent TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions(user_id);
+
+CREATE TABLE IF NOT EXISTS push_prefs (
+  user_id  INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  messages INTEGER NOT NULL DEFAULT 1,
+  todos    INTEGER NOT NULL DEFAULT 1,
+  shopping INTEGER NOT NULL DEFAULT 1
+);

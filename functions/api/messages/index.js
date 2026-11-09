@@ -1,5 +1,6 @@
 import { requireSession } from '../../../lib/auth.js';
 import { STICKERS, cleanText, messageJson } from '../../../lib/extras.js';
+import { notify, othersThan } from '../../../lib/push.js';
 import { error, json, now, readJson, sameOrigin } from '../../../lib/util.js';
 
 // The newest 200 messages, newest first, plus where this person stopped reading.
@@ -19,7 +20,7 @@ export async function onRequestGet({ request, env }) {
 }
 
 // Post a text message or a capybara sticker.
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   if (!sameOrigin(request)) return error('來源不正確', 403);
   const auth = await requireSession(env, request);
   if (auth.response) return auth.response;
@@ -49,5 +50,16 @@ export async function onRequestPost({ request, env }) {
   )
     .bind(me, row.id)
     .run();
+  // Notify the other person. The lock screen never shows the message itself.
+  waitUntil(
+    othersThan(env, me).then((ids) =>
+      notify(env, ids, 'messages', {
+        title: '記帳本 💬',
+        body: `${auth.s.user.name} 傳了新${body.kind === 'sticker' ? '貼圖' : '留言'}`,
+        url: '/#board',
+        tag: 'messages',
+      })
+    )
+  );
   return json(messageJson(row, me), 201, auth.headers);
 }
