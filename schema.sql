@@ -144,3 +144,19 @@ CREATE TABLE IF NOT EXISTS push_prefs (
   todos    INTEGER NOT NULL DEFAULT 1,
   shopping INTEGER NOT NULL DEFAULT 1
 );
+
+-- Recurring expenses (rent, subscriptions). On the due day the owner is asked
+-- "本月房租要記嗎？" when they open the app; nothing is recorded without a tap.
+CREATE TABLE IF NOT EXISTS recurring (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name            TEXT    NOT NULL,
+  amount          INTEGER NOT NULL CHECK (amount > 0),
+  category_id     INTEGER NOT NULL REFERENCES categories(id),
+  day_of_month    INTEGER NOT NULL CHECK (day_of_month BETWEEN 1 AND 31), -- past the month's end = last day
+  shared          INTEGER NOT NULL DEFAULT 0,
+  active          INTEGER NOT NULL DEFAULT 1,
+  last_done_month TEXT,                                                   -- YYYY-MM recorded or skipped
+  created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS recurring_user ON recurring(user_id);

@@ -5,6 +5,7 @@ import { PALETTE, dailyBars, donut } from './charts.js';
 import { openEntry } from './entry.js';
 import { EXTRA_ROUTES, createExtras } from './extras.js';
 import { clearBadge, createNotifyCard, registerServiceWorker } from './notify.js';
+import { openRecurringManager, showDueReminder } from './recurring.js';
 import { dayHeading, esc, money, monthLabel, monthOf, shiftMonth, shortDay, todayStr } from './format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,6 +20,10 @@ const state = {
   sharedOnly: false,
   statsType: 'expense',
   editingBudget: false,
+  exportRange: 'month',  // 'month' | 'year' | 'all'
+  exportWho: 'mine',     // 'mine' | 'all'
+  exportFile: null,      // { file, name, count } once prepared
+  reminderShown: false,  // the recurring-expense reminder appears once per app opening
   data: null,          // /api/ledger response for state.month
 };
 
@@ -43,7 +48,64 @@ async function loadMe() {
 }
 
 async function loadLedger() {
-  state.data = await api(`/api/ledger?month=${state.month}`);
+  state.data = await api(`/api/ledger?month=${state.month}&today=${todayStr()}`);
+}
+
+// Ask about recurring expenses due today (once per app opening, never over another open sheet).
+function maybeRemind() {
+  const due = state.data?.due_recurring ?? [];
+  if (!due.length || state.reminderShown || !$('sheet').hidden || $('app-view').hidden) return;
+  state.reminderShown = true;
+  showDueReminder({
+    items: due,
+    categories: state.data.categories,
+    toast,
+    onDone: async (recorded) => {
+      if (!recorded) return;
+      try {
+        await loadLedger();
+        render();
+      } catch (e) {
+        return handleError(e);
+      }
+      toast(`已記下 ${recorded} 筆固定支出`);
+    },
+  });
+}
+
+async function prepareExport() {
+  const q = new URLSearchParams({ range: state.exportRange, who: state.exportWho, month: state.month });
+  try {
+    const res = await fetch(`/api/export?${q}`, { redirect: 'manual' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw Object.assign(new Error(data.error || '匯出失敗'), { status: res.status });
+    }
+    const text = await res.text();
+    const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || 'ledger.csv';
+    const count = Math.max(text.trim().split(/\r\n/).length - 1, 0);
+    state.exportFile = { file: new File([text], name, { type: 'text/csv' }), name, count };
+    render();
+  } catch (e) {
+    handleError(e);
+  }
+}
+
+// Called straight from a tap, so iPhone allows the share sheet (save to Files, LINE, mail…).
+function shareExport() {
+  const { file, name } = state.exportFile;
+  if (navigator.canShare?.({ files: [file] })) {
+    navigator.share({ files: [file], title: '記帳本匯出' }).catch(() => {});
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 function handleError(e) {
@@ -402,6 +464,28 @@ function statsScreen() {
   return `${monthBar()}${viewToggle()}${typeToggle}${pie}${daily}`;
 }
 
+function exportCard() {
+  const [y, m] = state.month.split('-').map(Number);
+  const opt = (group, v, label, current) =>
+    `<button data-action="${group}" data-v="${v}" aria-pressed="${current === v}">${label}</button>`;
+  const f = state.exportFile;
+  return `
+    <section class="card">
+      <h2>匯出資料</h2>
+      <div class="field flush"><span>範圍</span><div class="segmented flush">
+        ${opt('export-range', 'month', `${m} 月`, state.exportRange)}${opt('export-range', 'year', `${y} 年`, state.exportRange)}${opt('export-range', 'all', '全部', state.exportRange)}
+      </div></div>
+      <div class="field"><span>誰的</span><div class="segmented flush">
+        ${opt('export-who', 'mine', '我的', state.exportWho)}${opt('export-who', 'all', '兩人全部', state.exportWho)}
+      </div></div>
+      ${f
+        ? `<p class="ok-line">檔案準備好了：${esc(f.name)}（${f.count} 筆）</p>
+           <button class="btn primary" data-action="export-share">儲存或分享檔案</button>`
+        : '<button class="btn primary" data-action="export-prepare">匯出 CSV</button>'}
+      <p class="hint">可以用 Excel、Numbers 或 Google 試算表打開，中文不會變亂碼。</p>
+    </section>`;
+}
+
 function settingsScreen() {
   const exp = new Date(state.me.expiresAt * 1000).toLocaleDateString('zh-TW', { year: 'numeric', month: 'long', day: 'numeric' });
   return `
@@ -422,6 +506,12 @@ function settingsScreen() {
       <div id="push-body"><p class="muted small">載入中…</p></div>
     </section>
     <section class="card">
+      <h2>固定支出</h2>
+      <p class="hint">房租、訂閱這類每月固定的花費。到了日期，打開記帳本時會問你要不要記下來。</p>
+      <button class="btn" data-action="manage-recurring">管理固定支出</button>
+    </section>
+    ${exportCard()}
+    <section class="card">
       <h2>分類</h2>
       <p class="hint">新增、改名、換圖示，或隱藏用不到的分類。兩個人共用同一套分類。</p>
       <button class="btn" data-action="manage-categories">管理分類</button>
@@ -432,7 +522,7 @@ function settingsScreen() {
       <button class="btn danger" data-action="logout-all">登出所有裝置</button>
       <p class="hint">手機遺失時，可以用另一支手機按「登出所有裝置」，或在電腦開啟 <a href="/setup">設定頁</a>。</p>
     </section>
-    <p class="foot">目前開啟方式：${isStandalone() ? '主畫面 App' : '瀏覽器'} · 第三階段</p>`;
+    <p class="foot">目前開啟方式：${isStandalone() ? '主畫面 App' : '瀏覽器'} · 記帳本 1.5</p>`;
 }
 
 const extras = createExtras({
@@ -473,6 +563,7 @@ async function refreshRoute() {
       await loadLedger();
     }
     render();
+    maybeRemind();
   } catch (e) {
     handleError(e);
   }
@@ -575,6 +666,12 @@ document.addEventListener('click', (e) => {
   else if (a === 'go') location.hash = el.dataset.tab;
   else if (/^(shop|todo|msg)-/.test(a)) extras.act(a, el);
   else if (/^push-/.test(a)) notifyCard.act(a);
+  else if (a === 'export-range') { state.exportRange = el.dataset.v; state.exportFile = null; render(); }
+  else if (a === 'export-who') { state.exportWho = el.dataset.v; state.exportFile = null; render(); }
+  else if (a === 'export-prepare') prepareExport();
+  else if (a === 'export-share') shareExport();
+  else if (a === 'manage-recurring')
+    openRecurringManager({ categories: state.data.categories, people: state.data.people, toast, onChange: () => {} });
   else if (a === 'stats-type') { state.statsType = el.dataset.v; render(); }
   else if (a === 'edit-budget') { state.editingBudget = true; render(); window.scrollTo(0, 0); }
   else if (a === 'cancel-budget') { state.editingBudget = false; render(); }
@@ -620,7 +717,10 @@ document.addEventListener('keydown', (e) => {
 
 // Coming back to the app: pick up what the other person changed, unless you're mid-typing.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') clearBadge();
+  if (document.visibilityState === 'visible') {
+    clearBadge();
+    state.reminderShown = false; // coming back counts as opening the app again
+  }
   if (document.visibilityState !== 'visible' || $('app-view').hidden || !$('sheet').hidden) return;
   const typing = document.activeElement?.matches?.('input, textarea') && document.activeElement.value;
   if (!typing) refreshRoute();
@@ -681,7 +781,10 @@ async function start() {
   }
   showOnly('app-view');
   if (EXTRA_ROUTES.includes(currentRoute())) await refreshRoute();
-  else render();
+  else {
+    render();
+    maybeRemind();
+  }
 }
 
 start();

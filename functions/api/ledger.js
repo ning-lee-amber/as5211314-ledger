@@ -1,6 +1,7 @@
 import { requireSession } from '../../lib/auth.js';
 import { categoryJson } from '../../lib/categories.js';
-import { isValidMonth, nextMonth, toJson } from '../../lib/transactions.js';
+import { COLS as RECURRING_COLS, isDue, recurringJson } from '../../lib/recurring.js';
+import { isValidDate, isValidMonth, nextMonth, toJson } from '../../lib/transactions.js';
 import { error, json } from '../../lib/util.js';
 
 // Everything one month's screens need: both people's records, the people, and the categories.
@@ -13,7 +14,7 @@ export async function onRequestGet({ request, env }) {
   const month = new URL(request.url).searchParams.get('month');
   if (!isValidMonth(month)) return error('月份格式不正確', 400, auth.headers);
 
-  const [txns, people, categories, budgets, counts] = await env.DB.batch([
+  const [txns, people, categories, budgets, counts, recurring] = await env.DB.batch([
     env.DB.prepare(
       `SELECT id, user_id, type, amount, category_id, date, note, shared
          FROM transactions WHERE date >= ? AND date < ?
@@ -31,7 +32,14 @@ export async function onRequestGet({ request, env }) {
                 WHERE user_id != ?1
                   AND id > COALESCE((SELECT last_read_id FROM message_reads WHERE user_id = ?1), 0)) AS unread`
     ).bind(me.id),
+    env.DB.prepare(`SELECT ${RECURRING_COLS} FROM recurring WHERE user_id = ? AND active = 1`).bind(me.id),
   ]);
+
+  // Recurring expenses waiting for "本月要記嗎？" — needs the phone's own date.
+  const today = new URL(request.url).searchParams.get('today');
+  const due = isValidDate(today)
+    ? recurring.results.filter((r) => isDue(r, today)).map((r) => recurringJson(r, me.id))
+    : [];
 
   return json(
     {
@@ -41,6 +49,7 @@ export async function onRequestGet({ request, env }) {
       categories: categories.results.map(categoryJson),
       budgets: budgets.results,
       counts: counts.results[0],
+      due_recurring: due,
       transactions: txns.results.map((r) => toJson(r, me.id)),
     },
     200,
