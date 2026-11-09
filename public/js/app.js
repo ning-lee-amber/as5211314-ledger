@@ -81,10 +81,12 @@ async function prepareExport() {
       const data = await res.json().catch(() => ({}));
       throw Object.assign(new Error(data.error || '匯出失敗'), { status: res.status });
     }
-    const text = await res.text();
+    // Keep the raw bytes: res.text() would silently drop the UTF-8 BOM that tells Excel the file is UTF-8.
+    const bytes = await res.arrayBuffer();
+    const text = new TextDecoder().decode(bytes);
     const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || 'ledger.csv';
     const count = Math.max(text.trim().split(/\r\n/).length - 1, 0);
-    state.exportFile = { file: new File([text], name, { type: 'text/csv' }), name, count };
+    state.exportFile = { file: new File([bytes], name, { type: 'text/csv;charset=utf-8' }), name, count };
     render();
   } catch (e) {
     handleError(e);
