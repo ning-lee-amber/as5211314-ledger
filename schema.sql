@@ -88,3 +88,40 @@ CREATE TABLE IF NOT EXISTS budgets (
   updated_at  INTEGER NOT NULL,
   PRIMARY KEY (user_id, category_id)
 );
+
+-- Phase 4: shopping list, to-dos, message board. Shared by both people.
+
+CREATE TABLE IF NOT EXISTS shopping_items (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  text       TEXT    NOT NULL,
+  note       TEXT    NOT NULL DEFAULT '',
+  added_by   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  done       INTEGER NOT NULL DEFAULT 0,
+  done_at    INTEGER,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS todos (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  text        TEXT    NOT NULL,
+  assignee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  due_date    TEXT    NOT NULL,                 -- YYYY-MM-DD
+  done        INTEGER NOT NULL DEFAULT 0,
+  done_at     INTEGER,
+  created_by  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind       TEXT    NOT NULL CHECK (kind IN ('text', 'sticker')),
+  body       TEXT    NOT NULL,                  -- the text, or a sticker key
+  created_at INTEGER NOT NULL
+);
+
+-- The newest message id each person has seen, for the unread red dot.
+CREATE TABLE IF NOT EXISTS message_reads (
+  user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  last_read_id INTEGER NOT NULL DEFAULT 0
+);

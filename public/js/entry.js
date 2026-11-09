@@ -14,14 +14,14 @@ function onKey(e) {
   if (e.key === 'Escape') close();
 }
 
-// opts: { type, txn, categories, onDone({ action, txn }) }
-export function openEntry({ type = 'expense', txn = null, categories, onDone }) {
+// opts: { type, txn, preset: { note, category_id }, categories, onDone({ action, txn }) }
+export function openEntry({ type = 'expense', txn = null, preset = null, categories, onDone }) {
   const s = {
     type: txn?.type ?? type,
     amount: txn ? String(txn.amount) : '',
-    categoryId: txn?.category_id ?? null,
+    categoryId: txn?.category_id ?? preset?.category_id ?? null,
     date: txn?.date ?? todayStr(),
-    note: txn?.note ?? '',
+    note: txn?.note ?? preset?.note ?? '',
     shared: txn?.shared ?? false,
     busy: false,
   };

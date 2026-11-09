@@ -37,6 +37,26 @@ export function shortDay(date) {
   return `${m}/${d}`;
 }
 
+// Message time: "20:15", "昨天 20:15", or "11/7 20:15".
+export function timeLabel(unix) {
+  const d = new Date(unix * 1000);
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  if (day === todayStr()) return hm;
+  if (day === todayStr(-1)) return `昨天 ${hm}`;
+  return `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+}
+
+// To-do due date: "今天", "明天", "已過期 · 11/7", or "11/12（四）". Returns [text, isOverdue].
+export function dueLabel(date) {
+  const today = todayStr();
+  if (date === today) return ['今天', false];
+  if (date === todayStr(1)) return ['明天', false];
+  const [y, m, d] = date.split('-').map(Number);
+  if (date < today) return [`已過期 · ${m}/${d}`, true];
+  return [`${m}/${d}（${WEEKDAYS[new Date(y, m - 1, d).getDay()]}）`, false];
+}
+
 // "11/9（日）", with 今天 / 昨天 in front when it applies.
 export function dayHeading(date) {
   const [y, m, d] = date.split('-').map(Number);

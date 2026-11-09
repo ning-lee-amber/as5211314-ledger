@@ -3,10 +3,13 @@ import { capybara } from './capybara.js';
 import { openCategories } from './categories.js';
 import { PALETTE, dailyBars, donut } from './charts.js';
 import { openEntry } from './entry.js';
+import { EXTRA_ROUTES, createExtras } from './extras.js';
 import { dayHeading, esc, money, monthLabel, monthOf, shiftMonth, shortDay, todayStr } from './format.js';
 
 const $ = (id) => document.getElementById(id);
 const TABS = ['home', 'list', 'stats', 'budget', 'settings'];
+const ROUTES = [...TABS, ...EXTRA_ROUTES];
+const currentRoute = () => (ROUTES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home');
 
 const state = {
   me: null,            // { name, email, expiresAt }
@@ -186,7 +189,25 @@ function homeScreen() {
     </div>
     ${homeBudgetCard(sum, budget, txns, cats)}
     <div class="section-head"><h2>最近紀錄</h2>${txns.length > 5 ? '<button class="link-btn" data-action="go" data-tab="list">看全部 ›</button>' : ''}</div>
-    ${recent.length ? `<div class="records">${recent.map((t) => recordRow(t, cats)).join('')}</div>` : `<div class="records">${emptyState('按上面的按鈕記第一筆帳吧')}</div>`}`;
+    ${recent.length ? `<div class="records">${recent.map((t) => recordRow(t, cats)).join('')}</div>` : `<div class="records">${emptyState('按上面的按鈕記第一筆帳吧')}</div>`}
+    ${homeTiles()}`;
+}
+
+function homeTiles() {
+  const c = state.data?.counts ?? { shopping: 0, todos: 0, unread: 0 };
+  const tile = (route, icon, name, sub, dot = false) => `
+    <button class="tile" data-action="go" data-tab="${route}">
+      ${dot ? '<span class="dot-badge" aria-label="有新的"></span>' : ''}
+      <span class="tile-ico" aria-hidden="true">${icon}</span>
+      <span class="tile-name">${name}</span>
+      <span class="tile-sub${dot ? ' hot' : ''}">${sub}</span>
+    </button>`;
+  return `
+    <div class="tiles">
+      ${tile('shopping', '🛒', '購物清單', c.shopping ? `${c.shopping} 樣還沒買` : '都買齊了')}
+      ${tile('todos', '📋', '待辦事項', c.todos ? `${c.todos} 件待辦` : '沒有待辦')}
+      ${tile('board', '💬', '留言板', c.unread ? `${c.unread} 則新留言` : '沒有新留言', c.unread > 0)}
+    </div>`;
 }
 
 function listScreen() {
@@ -409,21 +430,44 @@ function settingsScreen() {
     <p class="foot">目前開啟方式：${isStandalone() ? '主畫面 App' : '瀏覽器'} · 第三階段</p>`;
 }
 
+const extras = createExtras({
+  data: () => state.data,
+  toast: (m) => toast(m),
+  rerender: () => render(),
+  onAuthError: () => showLogin(),
+  // From the shopping list: open the expense sheet with the item name filled in (category 購物).
+  recordExpense: ({ note }) =>
+    openEntry({ type: 'expense', preset: { note, category_id: 3 }, categories: state.data.categories, onDone: afterEntry }),
+});
+
 function render() {
-  const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
+  const route = currentRoute();
+  const tab = EXTRA_ROUTES.includes(route) ? 'home' : route;
   for (const b of document.querySelectorAll('.tabbar button')) {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
-  const html = {
-    home: homeScreen,
-    list: listScreen,
-    stats: statsScreen,
-    budget: budgetScreen,
-    settings: settingsScreen,
-  }[tab]();
-  if (tab !== 'budget') state.editingBudget = false;
+  const html = EXTRA_ROUTES.includes(route)
+    ? extras.screen(route)
+    : { home: homeScreen, list: listScreen, stats: statsScreen, budget: budgetScreen, settings: settingsScreen }[route]();
+  if (route !== 'budget') state.editingBudget = false;
   $('screen').innerHTML = html;
+}
+
+// Loads whatever the current screen needs, then draws it.
+async function refreshRoute() {
+  const route = currentRoute();
+  try {
+    if (EXTRA_ROUTES.includes(route)) {
+      render(); // shows 載入中 until the list arrives
+      await extras.load(route);
+    } else {
+      await loadLedger();
+    }
+    render();
+  } catch (e) {
+    handleError(e);
+  }
 }
 
 async function saveBudget() {
@@ -521,6 +565,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'add') openEntry({ type: el.dataset.type, categories: state.data.categories, onDone: afterEntry });
   else if (a === 'open-record') openRecord(Number(el.dataset.id));
   else if (a === 'go') location.hash = el.dataset.tab;
+  else if (/^(shop|todo|msg)-/.test(a)) extras.act(a, el);
   else if (a === 'stats-type') { state.statsType = el.dataset.v; render(); }
   else if (a === 'edit-budget') { state.editingBudget = true; render(); window.scrollTo(0, 0); }
   else if (a === 'cancel-budget') { state.editingBudget = false; render(); }
@@ -545,9 +590,24 @@ window.addEventListener('hashchange', () => {
   $('sheet').innerHTML = '';
   document.body.style.overflow = '';
   if (!$('app-view').hidden) {
-    render();
     window.scrollTo(0, 0);
+    refreshRoute();
   }
+});
+
+// Enter adds an item. Skipped while a Chinese input method is still choosing characters.
+document.addEventListener('keydown', (e) => {
+  const action = e.target.dataset?.enter;
+  if (e.key !== 'Enter' || !action || e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  extras.act(action, e.target);
+});
+
+// Coming back to the app: pick up what the other person changed, unless you're mid-typing.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || $('app-view').hidden || !$('sheet').hidden) return;
+  const typing = document.activeElement?.matches?.('input, textarea') && document.activeElement.value;
+  if (!typing) refreshRoute();
 });
 
 // ---------- login ----------
@@ -596,7 +656,8 @@ async function start() {
     return;
   }
   showOnly('app-view');
-  render();
+  if (EXTRA_ROUTES.includes(currentRoute())) await refreshRoute();
+  else render();
 }
 
 start();
