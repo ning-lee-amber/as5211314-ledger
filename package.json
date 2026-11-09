@@ -7,7 +7,7 @@
     "dev": "wrangler pages dev",
     "db:local": "wrangler d1 execute ledger-db --local --file=schema.sql",
     "db:remote": "wrangler d1 execute ledger-db --remote --file=schema.sql",
-    "deploy": "wrangler pages deploy",
+    "deploy": "node scripts/stamp-version.mjs && wrangler pages deploy --branch main --commit-dirty=true",
     "deploy:preview": "wrangler pages deploy --branch=preview"
   },
   "dependencies": {

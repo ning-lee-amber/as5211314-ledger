@@ -715,8 +715,32 @@ document.addEventListener('keydown', (e) => {
   extras.act(action, e.target);
 });
 
+// ---------- self-update ----------
+// iPhone keeps a home-screen app paused in memory, so returning to it never loads new code.
+// Each deploy writes /version.json; if it changed since this page loaded, reload once.
+let loadedVersion = null;
+async function fetchVersion() {
+  try {
+    const r = await fetch('/version.json', { cache: 'no-store' });
+    return r.ok ? (await r.json()).v : null;
+  } catch {
+    return null;
+  }
+}
+fetchVersion().then((v) => (loadedVersion = v));
+
+async function reloadIfUpdated() {
+  const v = await fetchVersion();
+  if (!v || !loadedVersion || v === loadedVersion) return false;
+  const busy = !$('sheet').hidden || (document.activeElement?.matches?.('input, textarea') && document.activeElement.value);
+  if (busy) return false;
+  location.reload();
+  return true;
+}
+
 // Coming back to the app: pick up what the other person changed, unless you're mid-typing.
-document.addEventListener('visibilitychange', () => {
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && (await reloadIfUpdated())) return;
   if (document.visibilityState === 'visible') {
     clearBadge();
     state.reminderShown = false; // coming back counts as opening the app again
