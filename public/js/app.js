@@ -4,13 +4,16 @@ import { openCategories } from './categories.js';
 import { PALETTE, dailyBars, donut } from './charts.js';
 import { openEntry } from './entry.js';
 import { EXTRA_ROUTES, createExtras } from './extras.js';
+import { createCards } from './cards.js';
 import { clearBadge, createNotifyCard, registerServiceWorker } from './notify.js';
 import { openRecurringManager, showDueReminder } from './recurring.js';
 import { dayHeading, esc, money, monthLabel, monthOf, shiftMonth, shortDay, todayStr } from './format.js';
 
 const $ = (id) => document.getElementById(id);
 const TABS = ['home', 'list', 'stats', 'budget', 'settings'];
-const ROUTES = [...TABS, ...EXTRA_ROUTES];
+// Screens opened from the home tiles (not in the tab bar): they load their own data.
+const SUB_ROUTES = [...EXTRA_ROUTES, 'cards'];
+const ROUTES = [...TABS, ...SUB_ROUTES];
 const currentRoute = () => (ROUTES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home');
 
 const state = {
@@ -224,12 +227,14 @@ function recordRow(t, cats) {
   const c = cats[t.category_id] ?? { icon: '❔', name: '未分類' };
   const sign = t.type === 'expense' ? '-' : '+';
   const who = state.view === 'mine' ? '' : ` · ${esc(nameOf(t.user_id))}`;
+  const card = t.card_id ? (state.data?.cards ?? []).find((k) => k.id === t.card_id) : null;
+  const cardTag = card ? ` · 💳 ${esc(card.name)}` : '';
   return `
     <button class="record" data-action="open-record" data-id="${t.id}">
       <span class="ico" aria-hidden="true">${esc(c.icon)}</span>
       <span class="body">
         <span class="title">${esc(t.note || c.name)}</span>
-        <span class="meta">${esc(c.name)} · ${shortDay(t.date)}${who}${t.shared ? '<span class="tag">共同</span>' : ''}</span>
+        <span class="meta">${esc(c.name)} · ${shortDay(t.date)}${who}${cardTag}${t.shared ? '<span class="tag">共同</span>' : ''}</span>
       </span>
       <span class="amt ${t.type}">${sign}${money(t.amount)}</span>
     </button>`;
@@ -303,6 +308,7 @@ function homeTiles() {
       ${tile('shopping', '🛒', '購物清單', c.shopping ? `${c.shopping} 樣還沒買` : '都買齊了')}
       ${tile('todos', '📋', '待辦事項', c.todos ? `${c.todos} 件待辦` : '沒有待辦')}
       ${tile('board', '💬', '留言板', c.unread ? `${c.unread} 則新留言` : '沒有新留言', c.unread > 0)}
+      ${tile('cards', '💳', '信用卡', (() => { const n = myCards().filter((k) => !k.archived).length; return n ? `${n} 張卡` : '新增信用卡'; })())}
     </div>`;
 }
 
@@ -578,19 +584,21 @@ const extras = createExtras({
   onAuthError: () => showLogin(),
   // From the shopping list: open the expense sheet with the item name filled in (category 購物).
   recordExpense: ({ note }) =>
-    openEntry({ type: 'expense', preset: { note, category_id: 3 }, categories: state.data.categories, onDone: afterEntry }),
+    openEntry({ type: 'expense', preset: { note, category_id: 3 }, categories: state.data.categories, cards: myCards(), onDone: afterEntry }),
 });
 
 function render() {
   const route = currentRoute();
-  const tab = EXTRA_ROUTES.includes(route) ? 'home' : route;
+  const tab = SUB_ROUTES.includes(route) ? 'home' : route;
   for (const b of document.querySelectorAll('.tabbar button')) {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
-  const html = EXTRA_ROUTES.includes(route)
-    ? extras.screen(route)
-    : { home: homeScreen, list: listScreen, stats: statsScreen, budget: budgetScreen, settings: settingsScreen }[route]();
+  const html = route === 'cards'
+    ? cardsUI.screen()
+    : EXTRA_ROUTES.includes(route)
+      ? extras.screen(route)
+      : { home: homeScreen, list: listScreen, stats: statsScreen, budget: budgetScreen, settings: settingsScreen }[route]();
   if (route !== 'budget') state.editingBudget = false;
   $('screen').innerHTML = html;
   if (route === 'settings') notifyCard.render();
@@ -602,7 +610,10 @@ const notifyCard = createNotifyCard({ toast: (m) => toast(m) });
 async function refreshRoute() {
   const route = currentRoute();
   try {
-    if (EXTRA_ROUTES.includes(route)) {
+    if (route === 'cards') {
+      render(); // shows 載入中 until the cards arrive
+      await Promise.all([cardsUI.load(), state.data ? null : loadLedger()]);
+    } else if (EXTRA_ROUTES.includes(route)) {
       render(); // shows 載入中 until the list arrives
       await extras.load(route);
     } else {
@@ -650,12 +661,27 @@ async function changeMonth(delta) {
   }
 }
 
+const myCards = () => (state.data?.cards ?? []).filter((c) => c.mine);
+
 function openRecord(id) {
   const t = state.data.transactions.find((x) => x.id === id);
-  if (!t) return;
-  if (!t.mine) return toast('對方的帳只能看，不能修改');
-  openEntry({ txn: t, categories: state.data.categories, onDone: afterEntry });
+  if (t) openTxn(t);
 }
+
+function openTxn(t) {
+  if (!t.mine) return toast('對方的帳只能看，不能修改');
+  openEntry({ txn: t, categories: state.data.categories, cards: myCards(), onDone: afterEntry });
+}
+
+const cardsUI = createCards({
+  data: () => state.data,
+  toast: (m) => toast(m),
+  rerender: () => render(),
+  onAuthError: () => showLogin(),
+  openRecord: (t) => openTxn(t),
+  // Cards were added or edited: refresh the names used in the payment picker and record labels.
+  onCardsChanged: () => loadLedger().then(render).catch(handleError),
+});
 
 async function afterEntry({ action, txn }) {
   if (action === 'logged-out') return showLogin();
@@ -665,6 +691,7 @@ async function afterEntry({ action, txn }) {
   if (action !== 'deleted' && state.view === 'shared' && txn && !txn.shared) state.view = 'mine';
   try {
     await loadLedger();
+    if (currentRoute() === 'cards') await cardsUI.load();
     render();
   } catch (e) {
     return handleError(e);
@@ -713,12 +740,14 @@ document.addEventListener('click', (e) => {
     openEntry({
       type: el.dataset.type,
       preset: state.view === 'shared' ? { shared: true } : null,
+      cards: myCards(),
       categories: state.data.categories,
       onDone: afterEntry,
     });
   else if (a === 'open-record') openRecord(Number(el.dataset.id));
   else if (a === 'go') location.hash = el.dataset.tab;
   else if (/^(shop|todo|msg)-/.test(a)) extras.act(a, el);
+  else if (/^card-/.test(a)) cardsUI.act(a, el);
   else if (/^push-/.test(a)) notifyCard.act(a);
   else if (a === 'export-range') { state.exportRange = el.dataset.v; state.exportFile = null; render(); }
   else if (a === 'export-who') { state.exportWho = el.dataset.v; state.exportFile = null; render(); }
@@ -858,7 +887,7 @@ async function start() {
     return;
   }
   showOnly('app-view');
-  if (EXTRA_ROUTES.includes(currentRoute())) await refreshRoute();
+  if (SUB_ROUTES.includes(currentRoute())) await refreshRoute();
   else {
     render();
     maybeRemind();

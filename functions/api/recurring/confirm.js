@@ -37,7 +37,7 @@ export async function onRequestPost({ request, env }) {
   const row = await env.DB.prepare(
     `INSERT INTO transactions (user_id, type, amount, category_id, date, note, shared, created_at, updated_at)
      VALUES (?, 'expense', ?, ?, ?, ?, ?, ?, ?)
-     RETURNING id, user_id, type, amount, category_id, date, note, shared`
+     RETURNING id, user_id, type, amount, category_id, date, note, shared, card_id`
   )
     .bind(r.user_id, r.amount, r.category_id, dueDate(month, r.day_of_month), r.name, r.shared, t, t)
     .first();

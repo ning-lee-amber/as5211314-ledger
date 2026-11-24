@@ -22,15 +22,15 @@ export async function onRequestPatch(context) {
   const r = await ownRecord(context);
   if (r.response) return r.response;
 
-  const { value, error: message } = await validateTransaction(context.env, await readJson(context.request));
+  const { value, error: message } = await validateTransaction(context.env, await readJson(context.request), r.s.user.id);
   if (message) return error(message, 400, r.headers);
 
   const row = await context.env.DB.prepare(
-    `UPDATE transactions SET type = ?, amount = ?, category_id = ?, date = ?, note = ?, shared = ?, updated_at = ?
+    `UPDATE transactions SET type = ?, amount = ?, category_id = ?, date = ?, note = ?, shared = ?, card_id = ?, updated_at = ?
       WHERE id = ?
-     RETURNING id, user_id, type, amount, category_id, date, note, shared`
+     RETURNING id, user_id, type, amount, category_id, date, note, shared, card_id`
   )
-    .bind(value.type, value.amount, value.category_id, value.date, value.note, value.shared, now(), r.id)
+    .bind(value.type, value.amount, value.category_id, value.date, value.note, value.shared, value.card_id, now(), r.id)
     .first();
 
   return json(toJson(row, r.s.user.id), 200, r.headers);

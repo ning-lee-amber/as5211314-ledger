@@ -14,8 +14,9 @@ function onKey(e) {
   if (e.key === 'Escape') close();
 }
 
-// opts: { type, txn, preset: { note, category_id, shared }, categories, onDone({ action, txn }) }
-export function openEntry({ type = 'expense', txn = null, preset = null, categories, onDone }) {
+// opts: { type, txn, preset: { note, category_id, shared }, categories, cards, onDone({ action, txn }) }
+// `cards` are my cards; active ones (plus the one an existing record used) appear as payment choices.
+export function openEntry({ type = 'expense', txn = null, preset = null, categories, cards = [], onDone }) {
   const s = {
     type: txn?.type ?? type,
     amount: txn ? String(txn.amount) : '',
@@ -23,11 +24,13 @@ export function openEntry({ type = 'expense', txn = null, preset = null, categor
     date: txn?.date ?? todayStr(),
     note: txn?.note ?? preset?.note ?? '',
     shared: txn?.shared ?? preset?.shared ?? false,
+    cardId: txn?.card_id ?? null,
     busy: false,
   };
   // Hidden categories stay out of the picker, except the one an existing record already uses.
   const catsOf = (t) => categories.filter((c) => c.type === t && (!c.archived || c.id === txn?.category_id));
   if (!catsOf(s.type).some((c) => c.id === s.categoryId)) s.categoryId = catsOf(s.type)[0]?.id ?? null;
+  const payCards = cards.filter((c) => !c.archived || c.id === s.cardId);
 
   function render() {
     const isExpense = s.type === 'expense';
@@ -54,6 +57,13 @@ export function openEntry({ type = 'expense', txn = null, preset = null, categor
             )
             .join('')}
         </div>
+        ${isExpense && payCards.length ? `
+        <div class="field"><span>付款方式</span>
+          <div class="pay-row">
+            <button class="pay" data-e="card" data-v="" aria-pressed="${s.cardId === null}">💵 現金／其他</button>
+            ${payCards.map((c) => `<button class="pay card-${esc(c.color)}" data-e="card" data-v="${c.id}" aria-pressed="${c.id === s.cardId}">💳 ${esc(c.name)}${c.last4 ? ` ${esc(c.last4)}` : ''}</button>`).join('')}
+          </div>
+        </div>` : ''}
         <div class="form-row">
           <label class="field flush"><span>日期</span>
             <input id="e-date" type="date" value="${esc(s.date)}"></label>
@@ -92,7 +102,10 @@ export function openEntry({ type = 'expense', txn = null, preset = null, categor
     if (!s.categoryId) return setError('請選擇分類');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date)) return setError('請選擇日期');
 
-    const body = { type: s.type, amount, category_id: s.categoryId, date: s.date, note: s.note.trim(), shared: s.shared };
+    const body = {
+      type: s.type, amount, category_id: s.categoryId, date: s.date, note: s.note.trim(), shared: s.shared,
+      card_id: s.type === 'expense' ? s.cardId : null,
+    };
     s.busy = true;
     render();
     try {
@@ -140,6 +153,9 @@ export function openEntry({ type = 'expense', txn = null, preset = null, categor
       render();
     } else if (act === 'cat') {
       s.categoryId = Number(el.dataset.v);
+      render();
+    } else if (act === 'card') {
+      s.cardId = el.dataset.v ? Number(el.dataset.v) : null;
       render();
     }
   };

@@ -39,17 +39,19 @@ export async function onRequestGet({ request, env }) {
   }
 
   const rows = await env.DB.prepare(
-    `SELECT t.date, t.type, c.name AS category, t.amount, t.note, u.name AS person, t.shared
+    `SELECT t.date, t.type, c.name AS category, t.amount, t.note, u.name AS person, t.shared,
+            k.name AS card, k.last4
        FROM transactions t
        JOIN users u ON u.id = t.user_id
        LEFT JOIN categories c ON c.id = t.category_id
+       LEFT JOIN cards k ON k.id = t.card_id
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       ORDER BY t.date, t.id`
   )
     .bind(...binds)
     .all();
 
-  const lines = [['日期', '收入或支出', '分類', '金額', '備註', '誰記的', '是否共同'].join(',')];
+  const lines = [['日期', '收入或支出', '分類', '金額', '備註', '誰記的', '是否共同', '付款方式'].join(',')];
   for (const r of rows.results) {
     lines.push(
       [
@@ -60,6 +62,7 @@ export async function onRequestGet({ request, env }) {
         cell(r.note),
         cell(r.person),
         cell(r.shared ? '是' : '否'),
+        cell(r.card ? `${r.card}${r.last4 ? ` (${r.last4})` : ''}` : r.type === 'expense' ? '現金或其他' : ''),
       ].join(',')
     );
   }

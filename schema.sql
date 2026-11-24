@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   date        TEXT    NOT NULL,                      -- YYYY-MM-DD, the user's local date
   note        TEXT    NOT NULL DEFAULT '',
   shared      INTEGER NOT NULL DEFAULT 0,            -- 1 = household expense (filter only, no splitting)
+  card_id     INTEGER REFERENCES cards(id),          -- credit card used; NULL = cash/other (added later, see migrations/)
   created_at  INTEGER NOT NULL,
   updated_at  INTEGER NOT NULL
 );
@@ -160,3 +161,29 @@ CREATE TABLE IF NOT EXISTS recurring (
   created_at      INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS recurring_user ON recurring(user_id);
+
+-- Credit cards. Each person owns their cards; the other person can see but not change them.
+-- No card numbers are stored: only a nickname and optionally the last four digits.
+CREATE TABLE IF NOT EXISTS cards (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name          TEXT    NOT NULL,
+  last4         TEXT    NOT NULL DEFAULT '',
+  color         TEXT    NOT NULL DEFAULT 'brown',
+  statement_day INTEGER CHECK (statement_day BETWEEN 1 AND 31),  -- 結帳日; NULL = calendar month
+  due_day       INTEGER CHECK (due_day BETWEEN 1 AND 31),        -- 繳款日 (display only)
+  budget        INTEGER CHECK (budget > 0),                     -- per billing cycle; NULL = none
+  archived      INTEGER NOT NULL DEFAULT 0,
+  created_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS cards_user ON cards(user_id);
+
+-- Bills marked as paid (paying the bill is not an expense: the purchases already were).
+CREATE TABLE IF NOT EXISTS card_paid (
+  card_id   INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  cycle_end TEXT    NOT NULL,            -- YYYY-MM-DD, last day of the billed cycle
+  paid_at   INTEGER NOT NULL,
+  PRIMARY KEY (card_id, cycle_end)
+);
+
+CREATE INDEX IF NOT EXISTS transactions_card_date ON transactions(card_id, date);
