@@ -14,7 +14,7 @@ function onKey(e) {
   if (e.key === 'Escape') close();
 }
 
-// opts: { type, txn, preset: { note, category_id }, categories, onDone({ action, txn }) }
+// opts: { type, txn, preset: { note, category_id, shared }, categories, onDone({ action, txn }) }
 export function openEntry({ type = 'expense', txn = null, preset = null, categories, onDone }) {
   const s = {
     type: txn?.type ?? type,
@@ -22,7 +22,7 @@ export function openEntry({ type = 'expense', txn = null, preset = null, categor
     categoryId: txn?.category_id ?? preset?.category_id ?? null,
     date: txn?.date ?? todayStr(),
     note: txn?.note ?? preset?.note ?? '',
-    shared: txn?.shared ?? false,
+    shared: txn?.shared ?? preset?.shared ?? false,
     busy: false,
   };
   // Hidden categories stay out of the picker, except the one an existing record already uses.

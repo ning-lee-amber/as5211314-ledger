@@ -16,7 +16,7 @@ const currentRoute = () => (ROUTES.includes(location.hash.slice(1)) ? location.h
 const state = {
   me: null,            // { name, email, expiresAt }
   month: monthOf(todayStr()),
-  view: 'mine',        // 'mine' | 'partner' | 'all'
+  view: 'mine',        // 'mine' | 'partner' | 'shared' | 'all'
   sharedOnly: false,
   statsType: 'expense',
   editingBudget: false,
@@ -123,7 +123,16 @@ function visible() {
   const all = state.data?.transactions ?? [];
   if (state.view === 'mine') return all.filter((t) => t.mine);
   if (state.view === 'partner') return all.filter((t) => !t.mine);
+  if (state.view === 'shared') return all.filter((t) => t.shared);
   return all;
+}
+
+// Shared view: how much each person paid toward shared spending (listed only, never split).
+function paidBy(txns) {
+  return (state.data?.people ?? []).map((p) => ({
+    name: p.name,
+    amount: txns.filter((t) => t.user_id === p.id && t.type === 'expense').reduce((s, t) => s + t.amount, 0),
+  }));
 }
 
 function totals(txns) {
@@ -142,6 +151,8 @@ function viewUserIds() {
 
 // { total: number|null, byCat: Map(categoryId -> amount) } for the current view.
 function currentBudget() {
+  // Shared spending has no budget of its own (the users chose not to have one).
+  if (state.view === 'shared') return { total: null, byCat: new Map() };
   const ids = new Set(viewUserIds());
   const cats = catMap();
   let total = null;
@@ -206,7 +217,7 @@ function viewToggle() {
   const p = partner();
   const b = (v, label, disabled = false) =>
     `<button data-action="view" data-v="${v}" aria-pressed="${state.view === v}" ${disabled ? 'disabled' : ''}>${esc(label)}</button>`;
-  return `<div class="segmented">${b('mine', '我的')}${b('partner', p ? p.name : '對方', !p)}${b('all', '兩人合計')}</div>`;
+  return `<div class="segmented">${b('mine', '我的')}${b('partner', p ? p.name : '對方', !p)}${b('shared', '共同')}${b('all', '兩人合計')}</div>`;
 }
 
 function recordRow(t, cats) {
@@ -234,9 +245,7 @@ function homeScreen() {
   const [m, moodText] = mood(txns, sum, budget);
   const cats = catMap();
   const recent = txns.slice(0, 5);
-  return `
-    ${monthBar()}
-    ${viewToggle()}
+  const summary = state.view === 'shared' ? sharedSummary(txns, sum) : `
     <section class="summary" aria-label="本月收支">
       <div class="nums">
         <div class="row"><span>收入</span><span>${money(sum.income)}</span></div>
@@ -247,7 +256,11 @@ function homeScreen() {
         <div class="mood">${moodText}</div>
       </div>
       ${capybara(m, { size: 128, label: moodText })}
-    </section>
+    </section>`;
+  return `
+    ${monthBar()}
+    ${viewToggle()}
+    ${summary}
     <div class="add-row">
       <button class="add-btn expense" data-action="add" data-type="expense">－ 支出</button>
       <button class="add-btn income" data-action="add" data-type="income">＋ 收入</button>
@@ -256,6 +269,24 @@ function homeScreen() {
     <div class="section-head"><h2>最近紀錄</h2>${txns.length > 5 ? '<button class="link-btn" data-action="go" data-tab="list">看全部 ›</button>' : ''}</div>
     ${recent.length ? `<div class="records">${recent.map((t) => recordRow(t, cats)).join('')}</div>` : `<div class="records">${emptyState('按上面的按鈕記第一筆帳吧')}</div>`}
     ${homeTiles()}`;
+}
+
+// Summary card for the 共同 view: total shared spending and who paid how much.
+function sharedSummary(txns, sum) {
+  const paid = paidBy(txns);
+  const moodText = txns.length ? `兩個人一起花了 ${money(sum.expense)} 元` : '這個月還沒有共同支出，水豚在睡午覺';
+  return `
+    <section class="summary" aria-label="本月共同支出">
+      <div class="nums">
+        <div class="label">本月共同支出</div>
+        <div class="balance">${money(sum.expense)}<small>元</small></div>
+        <div class="divider"></div>
+        ${paid.map((p) => `<div class="row"><span>${esc(p.name)} 付了</span><span>${money(p.amount)}</span></div>`).join('')}
+        ${sum.income ? `<div class="row"><span>共同收入</span><span>${money(sum.income)}</span></div>` : ''}
+        <div class="mood">${moodText}</div>
+      </div>
+      ${capybara(txns.length ? 'relaxed' : 'sleeping', { size: 128, label: moodText })}
+    </section>`;
 }
 
 function homeTiles() {
@@ -295,11 +326,12 @@ function listScreen() {
   return `
     ${monthBar()}
     ${viewToggle()}
-    <div class="chips"><button class="chip" data-action="shared-only" aria-pressed="${state.sharedOnly}">只看共同支出</button></div>
-    ${groups || `<div class="records">${emptyState(state.sharedOnly ? '這個月沒有共同支出' : '這個月還沒有紀錄')}</div>`}`;
+    ${state.view === 'shared' ? '' : `<div class="chips"><button class="chip" data-action="shared-only" aria-pressed="${state.sharedOnly}">只看共同支出</button></div>`}
+    ${groups || `<div class="records">${emptyState(state.sharedOnly || state.view === 'shared' ? '這個月沒有共同支出' : '這個月還沒有紀錄')}</div>`}`;
 }
 
 function homeBudgetCard(sum, budget, txns, cats) {
+  if (state.view === 'shared') return '';
   if (!budget.total) {
     if (state.view !== 'mine') return '';
     return `<section class="card budget-card">
@@ -331,10 +363,22 @@ function budgetScreen() {
   const cats = catMap();
   const spent = spentByCategory(txns);
   const p = partner();
-  const owner = state.view === 'mine' ? '' : state.view === 'partner' ? `${esc(p?.name ?? '對方')}的預算，只能看` : '兩人的預算加總';
+  const owner = {
+    mine: '',
+    partner: `${esc(p?.name ?? '對方')}的預算，只能看`,
+    shared: '共同支出不設預算，這裡列出各分類花了多少',
+    all: '兩人的預算加總',
+  }[state.view];
 
   let main;
-  if (budget.total) {
+  if (state.view === 'shared') {
+    main = `<section class="card">
+        <div class="budget-big">
+          <div><div class="muted small">本月共同支出</div><div class="big">${money(sum.expense)}</div></div>
+          <div class="right">${paidBy(txns).map((x) => `<div class="muted small">${esc(x.name)} 付了 ${money(x.amount)}</div>`).join('')}</div>
+        </div>
+      </section>`;
+  } else if (budget.total) {
     const left = budget.total - sum.expense;
     const isThisMonth = state.month === monthOf(todayStr());
     const daysLeft = isThisMonth ? daysInMonth(state.month) - Number(todayStr().slice(8)) + 1 : 0;
@@ -362,7 +406,7 @@ function budgetScreen() {
         <span class="ico" aria-hidden="true">${esc(c.icon)}</span>
         <div class="body">
           <div class="cb-top"><span>${esc(c.name)}</span>
-            <span class="${b && s > b ? 'over-text' : 'muted'} small">${money(s)}${b ? ` / ${money(b)}` : ' · 未設定預算'}</span></div>
+            <span class="${b && s > b ? 'over-text' : 'muted'} small">${money(s)}${b ? ` / ${money(b)}` : state.view === 'shared' ? ' 元' : ' · 未設定預算'}</span></div>
           ${b ? budgetBar(s / b) : ''}
         </div>
       </div>`)
@@ -617,6 +661,8 @@ async function afterEntry({ action, txn }) {
   if (action === 'logged-out') return showLogin();
   if (txn && action !== 'deleted') state.month = monthOf(txn.date);
   if (action !== 'deleted' && state.view === 'partner') state.view = 'mine';
+  // Saved something that isn't shared while looking at 共同: show it where it now lives.
+  if (action !== 'deleted' && state.view === 'shared' && txn && !txn.shared) state.view = 'mine';
   try {
     await loadLedger();
     render();
@@ -663,7 +709,13 @@ document.addEventListener('click', (e) => {
   else if (a === 'next-month') changeMonth(1);
   else if (a === 'view') { state.view = el.dataset.v; render(); }
   else if (a === 'shared-only') { state.sharedOnly = !state.sharedOnly; render(); }
-  else if (a === 'add') openEntry({ type: el.dataset.type, categories: state.data.categories, onDone: afterEntry });
+  else if (a === 'add')
+    openEntry({
+      type: el.dataset.type,
+      preset: state.view === 'shared' ? { shared: true } : null,
+      categories: state.data.categories,
+      onDone: afterEntry,
+    });
   else if (a === 'open-record') openRecord(Number(el.dataset.id));
   else if (a === 'go') location.hash = el.dataset.tab;
   else if (/^(shop|todo|msg)-/.test(a)) extras.act(a, el);
