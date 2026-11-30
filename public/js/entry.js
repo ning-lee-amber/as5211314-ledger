@@ -7,6 +7,7 @@ const sheet = () => document.getElementById('sheet');
 export const MEALS = [['breakfast', '早餐'], ['lunch', '午餐'], ['dinner', '晚餐'], ['supper', '消夜'], ['drink', '飲料']];
 export const MEAL_LABEL = Object.fromEntries(MEALS);
 const FOOD = 1; // 餐飲
+const CARD_CAT = 11; // 信用卡
 
 // A sensible default 餐別 from the time of day (can be changed in the sheet).
 function mealForNow() {
@@ -121,6 +122,9 @@ export function openEntry({ type = 'expense', txn = null, preset = null, categor
     if (!Number.isInteger(amount) || amount <= 0) return setError('請輸入金額');
     if (amount > 100_000_000) return setError('金額太大了');
     if (!s.categoryId) return setError('請選擇分類');
+    if (s.type === 'expense' && s.categoryId === CARD_CAT && s.cardId === null) {
+      return setError(payCards.length ? '「信用卡」分類要選一張信用卡' : '還沒有信用卡，請先到首頁的「信用卡」新增一張');
+    }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date)) return setError('請選擇日期');
 
     const body = {
@@ -175,6 +179,8 @@ export function openEntry({ type = 'expense', txn = null, preset = null, categor
       render();
     } else if (act === 'cat') {
       s.categoryId = Number(el.dataset.v);
+      // 信用卡 must be paid by card: pick the first active card if none is chosen yet.
+      if (s.categoryId === CARD_CAT && s.cardId === null) s.cardId = payCards.find((c) => !c.archived)?.id ?? null;
       render();
     } else if (act === 'meal') {
       s.meal = s.meal === el.dataset.v ? null : el.dataset.v; // tap again to clear

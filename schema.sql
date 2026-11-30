@@ -61,6 +61,7 @@ INSERT OR IGNORE INTO categories (id, type, name, icon, sort_order, daily) VALUE
   (8, 'expense', '人情', '🎁', 8, 0),
   (9, 'expense', '其他', '📦', 9, 1),
   (10, 'expense', '寵物', '🐾', 10, 1),
+  (11, 'expense', '信用卡', '💳', 11, 0),  -- card spending recorded as its own item (must be paid by card)
   (101, 'income', '薪水', '💰', 1, 0),
   (102, 'income', '獎金', '🎉', 2, 0),
   (103, 'income', '投資', '📈', 3, 0),

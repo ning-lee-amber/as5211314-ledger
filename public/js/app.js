@@ -264,8 +264,11 @@ function dailyBudgetFor(userIds, month) {
 }
 
 function isDailySpend(t) {
-  return t.type === 'expense' && !t.recurring && catMap()[t.category_id]?.daily;
+  return t.type === 'expense' && !t.recurring && !t.card_id && catMap()[t.category_id]?.daily;
 }
+
+// Card spending is tracked only on the card's own budget, so totals, budgets and stats leave it out.
+const counted = (txns) => txns.filter((t) => !t.card_id);
 
 // Daily-budget spending per date (YYYY-MM-DD) for the records given.
 function dailySpendByDate(txns) {
@@ -295,12 +298,17 @@ const emptyState = (text) => `<div class="empty">${capybara('sleeping', { size: 
 
 // ---------- screens ----------
 function homeScreen() {
-  const txns = visible();
+  const all = visible();          // every record, for the recent list
+  const txns = counted(all);      // without card spending, for totals and budgets
   const sum = totals(txns);
   const budget = currentBudget();
   const [m, moodText] = mood(txns, sum, budget);
   const cats = catMap();
-  const recent = txns.slice(0, 5);
+  const recent = all.slice(0, 5);
+  const cardSpent = all.filter((t) => t.card_id && t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+  const cardLine = cardSpent
+    ? `<button class="card-line" data-action="go" data-tab="cards">💳 這個月刷卡 ${money(cardSpent)} 元（另外計算）<span aria-hidden="true">›</span></button>`
+    : '';
   const summary = state.view === 'shared' ? sharedSummary(txns, sum) : `
     <section class="summary" aria-label="本月收支">
       <div class="nums">
@@ -317,13 +325,14 @@ function homeScreen() {
     ${monthBar()}
     ${viewToggle()}
     ${summary}
+    ${cardLine}
     <div class="add-row">
       <button class="add-btn expense" data-action="add" data-type="expense">－ 支出</button>
       <button class="add-btn income" data-action="add" data-type="income">＋ 收入</button>
     </div>
     ${todayCard(txns)}
     ${homeBudgetCard(sum, budget, txns, cats)}
-    <div class="section-head"><h2>最近紀錄</h2>${txns.length > 5 ? '<button class="link-btn" data-action="go" data-tab="list">看全部 ›</button>' : ''}</div>
+    <div class="section-head"><h2>最近紀錄</h2>${all.length > 5 ? '<button class="link-btn" data-action="go" data-tab="list">看全部 ›</button>' : ''}</div>
     ${recent.length ? `<div class="records">${recent.map((t) => recordRow(t, cats)).join('')}</div>` : `<div class="records">${emptyState('按上面的按鈕記第一筆帳吧')}</div>`}
     ${homeTiles()}`;
 }
@@ -383,7 +392,8 @@ function listScreen() {
   const dailyBudget = state.sharedOnly ? null : viewDailyBudget();
   const groups = [...byDay.entries()]
     .map(([date, list]) => {
-      const s = totals(list);
+      const s = totals(counted(list));
+      const card = list.filter((t) => t.card_id && t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
       const daily = dailySpendByDate(list).get(date) ?? 0;
       const ok = daily <= dailyBudget;
       const dailyPart = dailyBudget !== null
@@ -391,7 +401,7 @@ function listScreen() {
         : '';
       return `<div class="day-head">
                 <span>${dayHeading(date)}</span>
-                <span class="day-total"><strong>支出 ${money(s.expense)}</strong>${s.income ? ` · 收入 ${money(s.income)}` : ''}${dailyPart}</span>
+                <span class="day-total"><strong>支出 ${money(s.expense)}</strong>${s.income ? ` · 收入 ${money(s.income)}` : ''}${card ? `<span class="day-card">💳 刷卡 ${money(card)}（另計）</span>` : ''}${dailyPart}</span>
               </div>
               <div class="records">${list.map((t) => listRow(t, cats)).join('')}</div>`;
     })
@@ -430,7 +440,7 @@ function homeBudgetCard(sum, budget, txns, cats) {
 
 function budgetScreen() {
   if (state.editingBudget) return budgetEditor();
-  const txns = visible();
+  const txns = counted(visible()); // card spending is counted only on the card page
   const sum = totals(txns);
   const budget = currentBudget();
   const cats = catMap();
@@ -559,7 +569,7 @@ function budgetEditor() {
 }
 
 function statsScreen() {
-  const txns = visible();
+  const txns = counted(visible()); // card spending is counted only on the card page
   const type = state.statsType;
   const cats = catMap();
   const byCat = [...spentByCategory(txns, type).entries()].sort((a, b) => b[1] - a[1]);
