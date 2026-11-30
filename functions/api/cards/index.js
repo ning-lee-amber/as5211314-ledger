@@ -1,6 +1,6 @@
 import { requireSession } from '../../../lib/auth.js';
 import { CARD_COLS, cardJson, cycleFor, dueDateFor, previousCycle, validateCard } from '../../../lib/cards.js';
-import { isValidDate, toJson } from '../../../lib/transactions.js';
+import { TXN_COLS, isValidDate, toJson } from '../../../lib/transactions.js';
 import { error, json, now, readJson, sameOrigin } from '../../../lib/util.js';
 
 // Both people's cards with this cycle and last cycle (spending, records, bill paid or not).
@@ -31,7 +31,7 @@ export async function onRequestGet({ request, env }) {
     [txns, paid] = (
       await env.DB.batch([
         env.DB.prepare(
-          `SELECT id, user_id, type, amount, category_id, date, note, shared, card_id FROM transactions
+          `SELECT ${TXN_COLS} FROM transactions
             WHERE card_id IN (${marks}) AND date >= ? AND date <= ? ORDER BY date DESC, id DESC`
         ).bind(...ids, from, to),
         env.DB.prepare(`SELECT card_id, cycle_end FROM card_paid WHERE card_id IN (${marks})`).bind(...ids),

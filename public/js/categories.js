@@ -60,6 +60,11 @@ export function openCategories({ categories, onChange }) {
       </div>
       <label class="field"><span>或輸入其他表情符號</span>
         <input class="input" id="c-icon" maxlength="8" value="${esc(c.icon)}"></label>
+      ${c.type === 'expense' ? `
+      <label class="toggle-row">
+        <div>算進每日預算<small>吃飯、交通這類日常花費要打開；房租、醫療這類不是每天都有的建議關掉</small></div>
+        <span class="switch"><input type="checkbox" id="c-daily" ${c.daily ? 'checked' : ''}><span></span></span>
+      </label>` : ''}
       <p class="form-error">${esc(s.error)}</p>
       <button class="btn primary" data-c="save" ${s.busy ? 'disabled' : ''}>${isNew ? '新增' : '儲存'}</button>
       ${isNew ? '' : `<button class="btn ${c.archived ? '' : 'danger'}" data-c="toggle" ${s.busy ? 'disabled' : ''}>${c.archived ? '重新顯示這個分類' : '隱藏這個分類'}</button>`}`;
@@ -73,6 +78,7 @@ export function openCategories({ categories, onChange }) {
     if (!s.editing) return;
     s.editing.name = sheet().querySelector('#c-name')?.value ?? s.editing.name;
     s.editing.icon = sheet().querySelector('#c-icon')?.value ?? s.editing.icon;
+    s.editing.daily = sheet().querySelector('#c-daily')?.checked ?? s.editing.daily;
   }
 
   async function submit(body, method, url) {
@@ -100,15 +106,16 @@ export function openCategories({ categories, onChange }) {
     readEdit();
     if (act === 'type') { s.type = el.dataset.v; render(); }
     else if (act === 'edit') { s.editing = { ...s.cats.find((c) => c.id === Number(el.dataset.id)) }; s.error = ''; render(); }
-    else if (act === 'new') { s.editing = { id: null, type: s.type, name: '', icon: s.type === 'expense' ? '📦' : '💵', archived: false }; s.error = ''; render(); }
+    else if (act === 'new') { s.editing = { id: null, type: s.type, name: '', icon: s.type === 'expense' ? '📦' : '💵', archived: false, daily: s.type === 'expense' }; s.error = ''; render(); }
     else if (act === 'back') { s.editing = null; render(); }
     else if (act === 'icon') { s.editing.icon = el.dataset.v; render(); }
     else if (act === 'save') {
-      const { id, type, name, icon } = s.editing;
+      const { id, type, name, icon, daily } = s.editing;
       if (!name.trim()) { s.error = '請輸入名稱'; return render(); }
       if (!icon.trim()) { s.error = '請選一個圖示'; return render(); }
-      if (id) submit({ name, icon }, 'PATCH', `/api/categories/${id}`);
-      else submit({ type, name, icon }, 'POST', '/api/categories');
+      const extra = type === 'expense' ? { daily: !!daily } : {};
+      if (id) submit({ name, icon, ...extra }, 'PATCH', `/api/categories/${id}`);
+      else submit({ type, name, icon, ...extra }, 'POST', '/api/categories');
     } else if (act === 'toggle') {
       submit({ archived: !s.editing.archived }, 'PATCH', `/api/categories/${s.editing.id}`);
     }

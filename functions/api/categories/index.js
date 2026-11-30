@@ -16,12 +16,13 @@ export async function onRequestPost({ request, env }) {
 
   // New ids start at 1000 so they never collide with the built-in ones.
   const row = await env.DB.prepare(
-    `INSERT INTO categories (id, type, name, icon, sort_order)
+    `INSERT INTO categories (id, type, name, icon, sort_order, daily)
      VALUES ((SELECT MAX(1000, COALESCE(MAX(id), 0) + 1) FROM categories), ?, ?, ?,
-             (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories WHERE type = ?))
-     RETURNING id, type, name, icon, archived`
+             (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories WHERE type = ?), ?)
+     RETURNING id, type, name, icon, archived, daily`
   )
-    .bind(value.type, value.name, value.icon, value.type)
+    // New expense categories count toward the daily budget unless switched off.
+    .bind(value.type, value.name, value.icon, value.type, value.type === 'expense' ? (value.daily ?? 1) : 0)
     .first();
 
   return json(categoryJson(row), 201, auth.headers);

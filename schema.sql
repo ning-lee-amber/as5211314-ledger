@@ -46,23 +46,25 @@ CREATE TABLE IF NOT EXISTS categories (
   name       TEXT    NOT NULL,
   icon       TEXT    NOT NULL,
   sort_order INTEGER NOT NULL DEFAULT 0,
-  archived   INTEGER NOT NULL DEFAULT 0
+  archived   INTEGER NOT NULL DEFAULT 0,
+  daily      INTEGER NOT NULL DEFAULT 0      -- 1 = counts toward the daily budget (日常分類)
 );
 
-INSERT OR IGNORE INTO categories (id, type, name, icon, sort_order) VALUES
-  (1, 'expense', '餐飲', '🍜', 1),
-  (2, 'expense', '交通', '🚌', 2),
-  (3, 'expense', '購物', '🛍️', 3),
-  (4, 'expense', '居家', '🏠', 4),
-  (5, 'expense', '娛樂', '🎮', 5),
-  (6, 'expense', '醫療', '💊', 6),
-  (7, 'expense', '學習', '📚', 7),
-  (8, 'expense', '人情', '🎁', 8),
-  (9, 'expense', '其他', '📦', 9),
-  (101, 'income', '薪水', '💰', 1),
-  (102, 'income', '獎金', '🎉', 2),
-  (103, 'income', '投資', '📈', 3),
-  (104, 'income', '其他', '💵', 4);
+INSERT OR IGNORE INTO categories (id, type, name, icon, sort_order, daily) VALUES
+  (1, 'expense', '餐飲', '🍜', 1, 1),
+  (2, 'expense', '交通', '🚌', 2, 1),
+  (3, 'expense', '購物', '🛍️', 3, 1),
+  (4, 'expense', '居家', '🏠', 4, 0),
+  (5, 'expense', '娛樂', '🎮', 5, 1),
+  (6, 'expense', '醫療', '💊', 6, 0),
+  (7, 'expense', '學習', '📚', 7, 0),
+  (8, 'expense', '人情', '🎁', 8, 0),
+  (9, 'expense', '其他', '📦', 9, 1),
+  (10, 'expense', '寵物', '🐾', 10, 1),
+  (101, 'income', '薪水', '💰', 1, 0),
+  (102, 'income', '獎金', '🎉', 2, 0),
+  (103, 'income', '投資', '📈', 3, 0),
+  (104, 'income', '其他', '💵', 4, 0);
 
 CREATE TABLE IF NOT EXISTS transactions (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,6 +76,9 @@ CREATE TABLE IF NOT EXISTS transactions (
   note        TEXT    NOT NULL DEFAULT '',
   shared      INTEGER NOT NULL DEFAULT 0,            -- 1 = household expense (filter only, no splitting)
   card_id     INTEGER REFERENCES cards(id),          -- credit card used; NULL = cash/other (added later, see migrations/)
+  meal        TEXT,                                  -- 餐飲 only: breakfast | lunch | dinner | supper | drink
+  unnecessary INTEGER NOT NULL DEFAULT 0,            -- 非必要支出; either person may set it
+  recurring_id INTEGER,                              -- set when recorded from 固定支出 (excluded from the daily budget)
   created_at  INTEGER NOT NULL,
   updated_at  INTEGER NOT NULL
 );
@@ -143,7 +148,9 @@ CREATE TABLE IF NOT EXISTS push_prefs (
   user_id  INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   messages INTEGER NOT NULL DEFAULT 1,
   todos    INTEGER NOT NULL DEFAULT 1,
-  shopping INTEGER NOT NULL DEFAULT 1
+  shopping INTEGER NOT NULL DEFAULT 1,
+  daily_over INTEGER NOT NULL DEFAULT 1,      -- partner went over their daily budget
+  unnecessary INTEGER NOT NULL DEFAULT 1      -- partner marked my record 非必要
 );
 
 -- Recurring expenses (rent, subscriptions). On the due day the owner is asked
@@ -187,3 +194,11 @@ CREATE TABLE IF NOT EXISTS card_paid (
 );
 
 CREATE INDEX IF NOT EXISTS transactions_card_date ON transactions(card_id, date);
+
+-- Daily budget: the overspend alert goes to the other person at most once per person per day.
+CREATE TABLE IF NOT EXISTS daily_alerts (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date    TEXT    NOT NULL,
+  PRIMARY KEY (user_id, date)
+);
+CREATE INDEX IF NOT EXISTS transactions_unnecessary ON transactions(unnecessary, date);

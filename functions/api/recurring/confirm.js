@@ -1,6 +1,6 @@
 import { requireSession } from '../../../lib/auth.js';
 import { dueDate, isDue, validToday } from '../../../lib/recurring.js';
-import { toJson } from '../../../lib/transactions.js';
+import { TXN_COLS, toJson } from '../../../lib/transactions.js';
 import { error, json, now, readJson, sameOrigin } from '../../../lib/util.js';
 
 // Answer the reminder: { id, today, record: true } records it this month; record: false skips it.
@@ -35,11 +35,11 @@ export async function onRequestPost({ request, env }) {
   if (!body.record) return json({ ok: true, skipped: true }, 200, auth.headers);
   const t = now();
   const row = await env.DB.prepare(
-    `INSERT INTO transactions (user_id, type, amount, category_id, date, note, shared, created_at, updated_at)
-     VALUES (?, 'expense', ?, ?, ?, ?, ?, ?, ?)
-     RETURNING id, user_id, type, amount, category_id, date, note, shared, card_id`
+    `INSERT INTO transactions (user_id, type, amount, category_id, date, note, shared, recurring_id, created_at, updated_at)
+     VALUES (?, 'expense', ?, ?, ?, ?, ?, ?, ?, ?)
+     RETURNING ${TXN_COLS}`
   )
-    .bind(r.user_id, r.amount, r.category_id, dueDate(month, r.day_of_month), r.name, r.shared, t, t)
+    .bind(r.user_id, r.amount, r.category_id, dueDate(month, r.day_of_month), r.name, r.shared, r.id, t, t)
     .first();
   return json({ ok: true, txn: toJson(row, auth.s.user.id) }, 201, auth.headers);
 }

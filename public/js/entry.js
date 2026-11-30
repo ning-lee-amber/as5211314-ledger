@@ -4,6 +4,20 @@ import { esc, todayStr } from './format.js';
 
 const sheet = () => document.getElementById('sheet');
 
+export const MEALS = [['breakfast', '早餐'], ['lunch', '午餐'], ['dinner', '晚餐'], ['supper', '消夜'], ['drink', '飲料']];
+export const MEAL_LABEL = Object.fromEntries(MEALS);
+const FOOD = 1; // 餐飲
+
+// A sensible default 餐別 from the time of day (can be changed in the sheet).
+function mealForNow() {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 10) return 'breakfast';
+  if (h >= 10 && h < 15) return 'lunch';
+  if (h >= 15 && h < 17) return 'drink';
+  if (h >= 17 && h < 21) return 'dinner';
+  return 'supper';
+}
+
 function close() {
   sheet().hidden = true;
   sheet().innerHTML = '';
@@ -25,6 +39,7 @@ export function openEntry({ type = 'expense', txn = null, preset = null, categor
     note: txn?.note ?? preset?.note ?? '',
     shared: txn?.shared ?? preset?.shared ?? false,
     cardId: txn?.card_id ?? null,
+    meal: txn ? txn.meal : mealForNow(),
     busy: false,
   };
   // Hidden categories stay out of the picker, except the one an existing record already uses.
@@ -57,6 +72,12 @@ export function openEntry({ type = 'expense', txn = null, preset = null, categor
             )
             .join('')}
         </div>
+        ${isExpense && s.categoryId === FOOD ? `
+        <div class="field"><span>餐別</span>
+          <div class="pay-row">
+            ${MEALS.map(([k, label]) => `<button class="pay" data-e="meal" data-v="${k}" aria-pressed="${s.meal === k}">${label}</button>`).join('')}
+          </div>
+        </div>` : ''}
         ${isExpense && payCards.length ? `
         <div class="field"><span>付款方式</span>
           <div class="pay-row">
@@ -105,6 +126,7 @@ export function openEntry({ type = 'expense', txn = null, preset = null, categor
     const body = {
       type: s.type, amount, category_id: s.categoryId, date: s.date, note: s.note.trim(), shared: s.shared,
       card_id: s.type === 'expense' ? s.cardId : null,
+      meal: s.type === 'expense' && s.categoryId === FOOD ? s.meal ?? null : null,
     };
     s.busy = true;
     render();
@@ -153,6 +175,9 @@ export function openEntry({ type = 'expense', txn = null, preset = null, categor
       render();
     } else if (act === 'cat') {
       s.categoryId = Number(el.dataset.v);
+      render();
+    } else if (act === 'meal') {
+      s.meal = s.meal === el.dataset.v ? null : el.dataset.v; // tap again to clear
       render();
     } else if (act === 'card') {
       s.cardId = el.dataset.v ? Number(el.dataset.v) : null;

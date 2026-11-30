@@ -22,7 +22,7 @@ export async function onRequestPatch({ request, env, params }) {
   const cols = Object.keys(value);
   const row = await env.DB.prepare(
     `UPDATE categories SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?
-     RETURNING id, type, name, icon, archived`
+     RETURNING id, type, name, icon, archived, daily`
   )
     .bind(...cols.map((c) => value[c]), id)
     .first();

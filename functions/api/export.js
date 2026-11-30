@@ -40,7 +40,7 @@ export async function onRequestGet({ request, env }) {
 
   const rows = await env.DB.prepare(
     `SELECT t.date, t.type, c.name AS category, t.amount, t.note, u.name AS person, t.shared,
-            k.name AS card, k.last4
+            k.name AS card, k.last4, t.meal, t.unnecessary
        FROM transactions t
        JOIN users u ON u.id = t.user_id
        LEFT JOIN categories c ON c.id = t.category_id
@@ -51,7 +51,8 @@ export async function onRequestGet({ request, env }) {
     .bind(...binds)
     .all();
 
-  const lines = [['日期', '收入或支出', '分類', '金額', '備註', '誰記的', '是否共同', '付款方式'].join(',')];
+  const MEAL = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', supper: '消夜', drink: '飲料' };
+  const lines = [['日期', '收入或支出', '分類', '金額', '備註', '誰記的', '是否共同', '付款方式', '餐別', '非必要'].join(',')];
   for (const r of rows.results) {
     lines.push(
       [
@@ -63,6 +64,8 @@ export async function onRequestGet({ request, env }) {
         cell(r.person),
         cell(r.shared ? '是' : '否'),
         cell(r.card ? `${r.card}${r.last4 ? ` (${r.last4})` : ''}` : r.type === 'expense' ? '現金或其他' : ''),
+        cell(MEAL[r.meal] ?? ''),
+        cell(r.type === 'expense' ? (r.unnecessary ? '是' : '否') : ''),
       ].join(',')
     );
   }

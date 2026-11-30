@@ -38,6 +38,8 @@ const PREF_LABELS = [
   ['messages', '對方留言或傳貼圖', '只會顯示「傳了新留言」，不會顯示內容'],
   ['todos', '交代給我的待辦', '例如「Ning 交代你：繳電費」'],
   ['shopping', '購物清單有新東西', '例如「Simon 加了：牛奶」'],
+  ['daily_over', '對方今天超過每日預算', '一天最多通知一次'],
+  ['unnecessary', '我的帳被標成非必要', '例如「Simon 把你的「飲料」標成非必要支出」'],
 ];
 
 // Controller for the 通知 card on the settings screen.

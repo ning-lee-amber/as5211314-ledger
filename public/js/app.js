@@ -2,7 +2,7 @@ import { api, getPasskey, isStandalone, passkeyErrorMessage, passkeysSupported }
 import { capybara } from './capybara.js';
 import { openCategories } from './categories.js';
 import { PALETTE, dailyBars, donut } from './charts.js';
-import { openEntry } from './entry.js';
+import { MEALS, MEAL_LABEL, openEntry } from './entry.js';
 import { EXTRA_ROUTES, createExtras } from './extras.js';
 import { createCards } from './cards.js';
 import { clearBadge, createNotifyCard, registerServiceWorker } from './notify.js';
@@ -12,7 +12,7 @@ import { dayHeading, esc, money, monthLabel, monthOf, shiftMonth, shortDay, toda
 const $ = (id) => document.getElementById(id);
 const TABS = ['home', 'list', 'stats', 'budget', 'settings'];
 // Screens opened from the home tiles (not in the tab bar): they load their own data.
-const SUB_ROUTES = [...EXTRA_ROUTES, 'cards'];
+const SUB_ROUTES = [...EXTRA_ROUTES, 'cards', 'waste'];
 const ROUTES = [...TABS, ...SUB_ROUTES];
 const currentRoute = () => (ROUTES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home');
 
@@ -28,6 +28,7 @@ const state = {
   exportFile: null,      // { file, name, count } once prepared
   reminderShown: false,  // the recurring-expense reminder appears once per app opening
   data: null,          // /api/ledger response for state.month
+  waste: null,         // /api/unnecessary response for the 非必要支出 page
 };
 
 // ---------- screens on/off ----------
@@ -234,10 +235,60 @@ function recordRow(t, cats) {
       <span class="ico" aria-hidden="true">${esc(c.icon)}</span>
       <span class="body">
         <span class="title">${esc(t.note || c.name)}</span>
-        <span class="meta">${esc(c.name)} · ${shortDay(t.date)}${who}${cardTag}${t.shared ? '<span class="tag">共同</span>' : ''}</span>
+        <span class="meta">${esc(c.name)}${t.meal ? `·${MEAL_LABEL[t.meal]}` : ''} · ${shortDay(t.date)}${who}${cardTag}${t.shared ? '<span class="tag">共同</span>' : ''}${t.unnecessary ? '<span class="tag waste">非必要</span>' : ''}</span>
       </span>
       <span class="amt ${t.type}">${sign}${money(t.amount)}</span>
     </button>`;
+}
+
+// 明細 row: the record plus a 非必要 switch that either person can flip on any expense.
+function listRow(t, cats) {
+  const flag = t.type === 'expense'
+    ? `<button class="flag" data-action="flag" data-id="${t.id}" aria-pressed="${t.unnecessary}" aria-label="${t.unnecessary ? '取消非必要' : '標成非必要'}">非必要</button>`
+    : '<span class="flag-spacer"></span>';
+  return `<div class="record-line">${recordRow(t, cats)}${flag}</div>`;
+}
+
+// ---------- daily budget ----------
+// (monthly budget − this month's 固定支出) ÷ days in the month, the same every day.
+// Only 日常 categories count, and records that came from 固定支出 never do.
+function dailyBudgetFor(userIds, month) {
+  const fixed = Object.fromEntries((state.data?.fixed_totals ?? []).map((f) => [f.user_id, f.total]));
+  let sum = null;
+  for (const id of userIds) {
+    const total = (state.data?.budgets ?? []).find((b) => b.user_id === id && b.category_id === 0)?.amount;
+    if (!total) continue;
+    sum = (sum ?? 0) + Math.floor(Math.max(total - (fixed[id] ?? 0), 0) / daysInMonth(month));
+  }
+  return sum;
+}
+
+function isDailySpend(t) {
+  return t.type === 'expense' && !t.recurring && catMap()[t.category_id]?.daily;
+}
+
+// Daily-budget spending per date (YYYY-MM-DD) for the records given.
+function dailySpendByDate(txns) {
+  const m = new Map();
+  for (const t of txns) if (isDailySpend(t)) m.set(t.date, (m.get(t.date) ?? 0) + t.amount);
+  return m;
+}
+
+// The budget for the current view (not for 共同, which has no budget).
+const viewDailyBudget = () => (state.view === 'shared' ? null : dailyBudgetFor(viewUserIds(), state.month));
+
+function todayCard(txns) {
+  if (state.view === 'shared' || state.month !== monthOf(todayStr())) return '';
+  const budget = viewDailyBudget();
+  if (budget === null) return '';
+  const spent = dailySpendByDate(txns).get(todayStr()) ?? 0;
+  const left = budget - spent;
+  return `<section class="card today-card">
+      <div class="budget-head"><span class="strong">今天</span>
+        <span class="${left < 0 ? 'over-text' : 'muted'}">日常花費 ${money(spent)} / ${money(budget)}</span></div>
+      ${budgetBar(budget ? spent / budget : spent > 0 ? 2 : 0)}
+      <p class="small ${left < 0 ? 'over-text' : 'muted'}">${left < 0 ? `今天超過每日預算 ${money(-left)} 元` : `今天還可以花 ${money(left)} 元`}</p>
+    </section>`;
 }
 
 const emptyState = (text) => `<div class="empty">${capybara('sleeping', { size: 120 })}<p>${text}</p></div>`;
@@ -270,6 +321,7 @@ function homeScreen() {
       <button class="add-btn expense" data-action="add" data-type="expense">－ 支出</button>
       <button class="add-btn income" data-action="add" data-type="income">＋ 收入</button>
     </div>
+    ${todayCard(txns)}
     ${homeBudgetCard(sum, budget, txns, cats)}
     <div class="section-head"><h2>最近紀錄</h2>${txns.length > 5 ? '<button class="link-btn" data-action="go" data-tab="list">看全部 ›</button>' : ''}</div>
     ${recent.length ? `<div class="records">${recent.map((t) => recordRow(t, cats)).join('')}</div>` : `<div class="records">${emptyState('按上面的按鈕記第一筆帳吧')}</div>`}
@@ -303,8 +355,15 @@ function homeTiles() {
       <span class="tile-name">${name}</span>
       <span class="tile-sub${dot ? ' hot' : ''}">${sub}</span>
     </button>`;
+  // 非必要 this month, both people (it's a shared habit to watch).
+  const waste = (state.data?.transactions ?? []).filter((t) => t.unnecessary).reduce((s, t) => s + t.amount, 0);
   return `
     <div class="tiles">
+      <button class="tile wide" data-action="go" data-tab="waste">
+        <span class="tile-ico" aria-hidden="true">🙈</span>
+        <span class="tile-name">非必要支出</span>
+        <span class="tile-sub">${monthLabel(state.month).replace(/^\d+ 年 /, '')} ${money(waste)} 元</span>
+      </button>
       ${tile('shopping', '🛒', '購物清單', c.shopping ? `${c.shopping} 樣還沒買` : '都買齊了')}
       ${tile('todos', '📋', '待辦事項', c.todos ? `${c.todos} 件待辦` : '沒有待辦')}
       ${tile('board', '💬', '留言板', c.unread ? `${c.unread} 則新留言` : '沒有新留言', c.unread > 0)}
@@ -321,12 +380,20 @@ function listScreen() {
     if (!byDay.has(t.date)) byDay.set(t.date, []);
     byDay.get(t.date).push(t);
   }
+  const dailyBudget = state.sharedOnly ? null : viewDailyBudget();
   const groups = [...byDay.entries()]
     .map(([date, list]) => {
       const s = totals(list);
-      const parts = [s.expense && `支出 ${money(s.expense)}`, s.income && `收入 ${money(s.income)}`].filter(Boolean).join(' · ');
-      return `<div class="day-head"><span>${dayHeading(date)}</span><span>${parts}</span></div>
-              <div class="records">${list.map((t) => recordRow(t, cats)).join('')}</div>`;
+      const daily = dailySpendByDate(list).get(date) ?? 0;
+      const ok = daily <= dailyBudget;
+      const dailyPart = dailyBudget !== null
+        ? `<span class="day-daily ${ok ? 'ok' : 'over'}">日常 ${money(daily)}/${money(dailyBudget)} ${ok ? '✓' : '✗'}</span>`
+        : '';
+      return `<div class="day-head">
+                <span>${dayHeading(date)}</span>
+                <span class="day-total"><strong>支出 ${money(s.expense)}</strong>${s.income ? ` · 收入 ${money(s.income)}` : ''}${dailyPart}</span>
+              </div>
+              <div class="records">${list.map((t) => listRow(t, cats)).join('')}</div>`;
     })
     .join('');
   return `
@@ -423,9 +490,43 @@ function budgetScreen() {
     ${viewToggle()}
     ${owner ? `<p class="muted small center">${owner}</p>` : ''}
     ${main}
+    ${dailyCalendar(txns)}
     ${rows ? `<div class="section-head"><h2>分類</h2></div><div class="records">${rows}</div>` : ''}
     ${state.view === 'mine' ? `<button class="btn primary" data-action="edit-budget">${budget.total || budget.byCat.size ? '修改預算' : '設定預算'}</button>
       <p class="hint center">預算設定一次，之後每個月都會沿用。</p>` : ''}`;
+}
+
+// A month of days: ✓ stayed within the daily budget, ✗ went over, · nothing spent.
+function dailyCalendar(txns) {
+  const budget = viewDailyBudget();
+  if (budget === null) return '';
+  const [y, m] = state.month.split('-').map(Number);
+  const n = daysInMonth(state.month);
+  const firstWeekday = new Date(y, m - 1, 1).getDay();
+  const today = todayStr();
+  const spentBy = dailySpendByDate(txns);
+  const fixed = (state.data?.fixed_totals ?? []).filter((f) => viewUserIds().includes(f.user_id)).reduce((s, f) => s + f.total, 0);
+  const monthTotal = currentBudget().total ?? 0;
+  let kept = 0, over = 0;
+  const cells = [];
+  for (let i = 0; i < firstWeekday; i++) cells.push('<span class="cal-cell empty"></span>');
+  for (let d = 1; d <= n; d++) {
+    const date = `${state.month}-${String(d).padStart(2, '0')}`;
+    const spent = spentBy.get(date) ?? 0;
+    let mark = '', cls = 'future';
+    if (date <= today) {
+      if (spent > budget) { mark = '✗'; cls = 'over'; over++; }
+      else if (spent === 0) { mark = '·'; cls = 'zero'; kept++; }
+      else { mark = '✓'; cls = 'ok'; kept++; }
+    }
+    cells.push(`<span class="cal-cell ${cls}${date === today ? ' today' : ''}" title="${m}/${d}：日常 ${money(spent)} 元"><b>${d}</b><i>${mark}</i></span>`);
+  }
+  return `
+    <section class="card">
+      <div class="budget-head"><span class="strong">每日預算 ${money(budget)} 元</span><span class="muted small">守住 ${kept} 天 · 超過 ${over} 天</span></div>
+      <p class="hint">（月預算 ${money(monthTotal)} − 固定支出 ${money(fixed)}）÷ ${n} 天，只算日常分類</p>
+      <div class="cal">${'日一二三四五六'.split('').map((w) => `<span class="cal-head">${w}</span>`).join('')}${cells.join('')}</div>
+    </section>`;
 }
 
 function budgetEditor() {
@@ -513,7 +614,94 @@ function statsScreen() {
       </section>`
     : '';
 
-  return `${monthBar()}${viewToggle()}${typeToggle}${pie}${daily}`;
+  return `${monthBar()}${viewToggle()}${typeToggle}${pie}${type === 'expense' ? mealCard(txns) : ''}${daily}`;
+}
+
+// 餐飲 broken down by 餐別 (records without one show as 未分).
+function mealCard(txns) {
+  const food = txns.filter((t) => t.type === 'expense' && t.category_id === 1);
+  if (!food.length) return '';
+  const total = food.reduce((s, t) => s + t.amount, 0);
+  const rows = [...MEALS, [null, '未分']]
+    .map(([k, label]) => ({ label, value: food.filter((t) => (t.meal ?? null) === k).reduce((s, t) => s + t.amount, 0) }))
+    .filter((r) => r.value > 0);
+  const max = Math.max(...rows.map((r) => r.value));
+  return `<section class="card">
+      <h2>餐飲細分</h2>
+      ${rows.map((r) => `
+        <div class="hbar-row">
+          <span class="hbar-label">${r.label}</span>
+          <svg class="hbar" width="100%" height="14" aria-hidden="true"><rect class="hbar-fill" x="0" y="2" width="${((r.value / max) * 100).toFixed(1)}%" height="10" rx="5"/></svg>
+          <span class="hbar-val">${money(r.value)}</span>
+          <span class="hbar-pct">${Math.round((r.value / total) * 100)}%</span>
+        </div>`).join('')}
+    </section>`;
+}
+
+// ---------- 非必要支出 page ----------
+async function loadWaste() {
+  state.waste = await api(`/api/unnecessary?month=${state.month}`);
+}
+
+function wasteScreen() {
+  const head = `
+    <div class="month-bar">
+      <button class="icon-btn" data-action="go" data-tab="home" aria-label="回首頁">‹</button>
+      <div class="month">非必要支出</div>
+      <span class="icon-spacer"></span>
+    </div>${monthBar()}`;
+  if (!state.waste || state.waste.month !== state.month) return `${head}<p class="muted center">載入中…</p>`;
+  const list = state.waste.transactions;
+  const total = list.reduce((s, t) => s + t.amount, 0);
+  const prevTotal = state.waste.previous.reduce((s, p) => s + p.total, 0);
+  const diff = total - prevTotal;
+  const compare = prevTotal || total
+    ? diff === 0 ? '跟上個月一樣' : diff < 0 ? `比上個月少 ${money(-diff)} 元 👍` : `比上個月多 ${money(diff)} 元`
+    : '';
+  const cats = catMap();
+  const byCat = [...spentByCategory(list).entries()].sort((a, b) => b[1] - a[1]);
+  const max = byCat.length ? byCat[0][1] : 1;
+  return `
+    ${head}
+    <section class="summary" aria-label="本月非必要支出">
+      <div class="nums">
+        <div class="label">本月非必要支出</div>
+        <div class="balance">${money(total)}<small>元</small></div>
+        <div class="divider"></div>
+        ${paidBy(list).map((p) => `<div class="row"><span>${esc(p.name)}</span><span>${money(p.amount)}</span></div>`).join('')}
+        <div class="mood">${compare}</div>
+      </div>
+      ${capybara(!list.length ? 'relaxed' : diff > 0 ? 'worried' : 'ok', { size: 120, label: compare || '非必要支出' })}
+    </section>
+    ${byCat.length ? `<section class="card"><h2>分類</h2>${byCat.map(([id, v]) => `
+        <div class="hbar-row">
+          <span class="hbar-label">${esc(cats[id]?.icon ?? '')} ${esc(cats[id]?.name ?? '未分類')}</span>
+          <svg class="hbar" width="100%" height="14" aria-hidden="true"><rect class="hbar-fill waste" x="0" y="2" width="${((v / max) * 100).toFixed(1)}%" height="10" rx="5"/></svg>
+          <span class="hbar-val">${money(v)}</span>
+          <span class="hbar-pct">${Math.round((v / total) * 100)}%</span>
+        </div>`).join('')}</section>` : ''}
+    <div class="section-head"><h2>每一筆</h2></div>
+    ${list.length
+      ? `<div class="records">${list.map((t) => listRow(t, cats)).join('')}</div>`
+      : `<div class="records"><div class="empty">${capybara('relaxed', { size: 110 })}<p>這個月沒有非必要支出，很棒！在明細按「非必要」就會出現在這裡。</p></div></div>`}`;
+}
+
+async function toggleFlag(id) {
+  const t = state.data?.transactions.find((x) => x.id === id) ?? state.waste?.transactions.find((x) => x.id === id);
+  if (!t) return;
+  const next = !t.unnecessary;
+  try {
+    await api('/api/transactions/flag', { method: 'POST', body: { id, unnecessary: next } });
+    for (const list of [state.data?.transactions, state.waste?.transactions]) {
+      const x = list?.find((r) => r.id === id);
+      if (x) x.unnecessary = next;
+    }
+    if (currentRoute() === 'waste') await loadWaste();
+    render();
+    toast(next ? '已標成非必要' : '已取消非必要');
+  } catch (e) {
+    handleError(e);
+  }
 }
 
 function exportCard() {
@@ -598,7 +786,7 @@ function render() {
     ? cardsUI.screen()
     : EXTRA_ROUTES.includes(route)
       ? extras.screen(route)
-      : { home: homeScreen, list: listScreen, stats: statsScreen, budget: budgetScreen, settings: settingsScreen }[route]();
+      : { home: homeScreen, list: listScreen, stats: statsScreen, budget: budgetScreen, settings: settingsScreen, waste: wasteScreen }[route]();
   if (route !== 'budget') state.editingBudget = false;
   $('screen').innerHTML = html;
   if (route === 'settings') notifyCard.render();
@@ -616,6 +804,9 @@ async function refreshRoute() {
     } else if (EXTRA_ROUTES.includes(route)) {
       render(); // shows 載入中 until the list arrives
       await extras.load(route);
+    } else if (route === 'waste') {
+      render();
+      await Promise.all([loadWaste(), loadLedger()]);
     } else {
       await loadLedger();
     }
@@ -654,7 +845,7 @@ async function saveBudget() {
 async function changeMonth(delta) {
   state.month = shiftMonth(state.month, delta);
   try {
-    await loadLedger();
+    await Promise.all([loadLedger(), currentRoute() === 'waste' ? loadWaste() : null]);
     render();
   } catch (e) {
     handleError(e);
@@ -692,6 +883,7 @@ async function afterEntry({ action, txn }) {
   try {
     await loadLedger();
     if (currentRoute() === 'cards') await cardsUI.load();
+    if (currentRoute() === 'waste') await loadWaste();
     render();
   } catch (e) {
     return handleError(e);
@@ -748,6 +940,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'go') location.hash = el.dataset.tab;
   else if (/^(shop|todo|msg)-/.test(a)) extras.act(a, el);
   else if (/^card-/.test(a)) cardsUI.act(a, el);
+  else if (a === 'flag') toggleFlag(Number(el.dataset.id));
   else if (/^push-/.test(a)) notifyCard.act(a);
   else if (a === 'export-range') { state.exportRange = el.dataset.v; state.exportFile = null; render(); }
   else if (a === 'export-who') { state.exportWho = el.dataset.v; state.exportFile = null; render(); }

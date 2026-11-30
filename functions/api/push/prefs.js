@@ -17,10 +17,10 @@ export async function onRequestPatch({ request, env }) {
     }
   }
   await env.DB.prepare(
-    `INSERT INTO push_prefs (user_id, messages, todos, shopping) VALUES (?, ?, ?, ?)
-     ON CONFLICT(user_id) DO UPDATE SET messages = excluded.messages, todos = excluded.todos, shopping = excluded.shopping`
+    `INSERT INTO push_prefs (user_id, ${PREF_KEYS.join(', ')}) VALUES (?, ${PREF_KEYS.map(() => '?').join(', ')})
+     ON CONFLICT(user_id) DO UPDATE SET ${PREF_KEYS.map((k) => `${k} = excluded.${k}`).join(', ')}`
   )
-    .bind(auth.s.user.id, current.messages ? 1 : 0, current.todos ? 1 : 0, current.shopping ? 1 : 0)
+    .bind(auth.s.user.id, ...PREF_KEYS.map((k) => (current[k] ? 1 : 0)))
     .run();
   return json({ ok: true, prefs: current }, 200, auth.headers);
 }

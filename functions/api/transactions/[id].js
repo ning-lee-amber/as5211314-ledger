@@ -1,5 +1,6 @@
 import { requireSession } from '../../../lib/auth.js';
-import { toJson, validateTransaction } from '../../../lib/transactions.js';
+import { checkOverspend } from '../../../lib/daily.js';
+import { TXN_COLS, toJson, validateTransaction } from '../../../lib/transactions.js';
 import { error, json, now, readJson, sameOrigin } from '../../../lib/util.js';
 
 // Loads a record and checks it belongs to the logged-in person: each person edits only their own.
@@ -26,13 +27,17 @@ export async function onRequestPatch(context) {
   if (message) return error(message, 400, r.headers);
 
   const row = await context.env.DB.prepare(
-    `UPDATE transactions SET type = ?, amount = ?, category_id = ?, date = ?, note = ?, shared = ?, card_id = ?, updated_at = ?
+    `UPDATE transactions SET type = ?, amount = ?, category_id = ?, date = ?, note = ?, shared = ?, card_id = ?, meal = ?,
+            unnecessary = CASE WHEN ? = 'expense' THEN unnecessary ELSE 0 END, updated_at = ?
       WHERE id = ?
-     RETURNING id, user_id, type, amount, category_id, date, note, shared, card_id`
+     RETURNING ${TXN_COLS}`
   )
-    .bind(value.type, value.amount, value.category_id, value.date, value.note, value.shared, value.card_id, now(), r.id)
+    .bind(value.type, value.amount, value.category_id, value.date, value.note, value.shared, value.card_id, value.meal, value.type, now(), r.id)
     .first();
 
+  if (value.type === 'expense') {
+    context.waitUntil(checkOverspend(context.env, r.s.user, value.date).catch((e) => console.warn('daily check', e)));
+  }
   return json(toJson(row, r.s.user.id), 200, r.headers);
 }
 
