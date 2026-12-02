@@ -632,7 +632,49 @@ function statsScreen() {
       </section>`
     : '';
 
-  return `${monthBar()}${viewToggle()}${typeToggle}${pie}${type === 'expense' ? mealCard(txns) : ''}${daily}`;
+  return `${monthBar()}${viewToggle()}${typeToggle}${pie}${type === 'expense' ? `${wasteStatsCard(txns)}${mealCard(txns)}` : ''}${daily}`;
+}
+
+// 非必要 in 統計: same view, month and card rule as the rest of the page (card spending excluded).
+function wasteStatsCard(txns) {
+  const expenses = txns.filter((t) => t.type === 'expense');
+  const total = expenses.reduce((s, t) => s + t.amount, 0);
+  const list = expenses.filter((t) => t.unnecessary);
+  const waste = list.reduce((s, t) => s + t.amount, 0);
+  const link = '<button class="link-btn" data-action="go" data-tab="waste">看每一筆 ›</button>';
+  if (!waste) {
+    return `<section class="card">
+        <div class="section-head flush-head"><h2>非必要支出</h2>${link}</div>
+        <p class="muted small">這個月還沒有標成非必要的支出。在明細按「非必要」就會算進來。</p>
+      </section>`;
+  }
+  const cats = catMap();
+  const byCat = [...spentByCategory(list).entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const max = byCat[0][1];
+  const people = state.view === 'all' || state.view === 'shared'
+    ? paidBy(list).filter((p) => p.amount).map((p) => `<span class="bchip">${esc(p.name)} ${money(p.amount)}</span>`).join('')
+    : '';
+  const pct = total ? Math.round((waste / total) * 100) : 0;
+  return `<section class="card">
+      <div class="section-head flush-head"><h2>非必要支出</h2>${link}</div>
+      <div class="budget-big">
+        <div><div class="muted small">本月非必要</div><div class="big">${money(waste)}</div></div>
+        <div class="right"><div class="muted small">佔本月支出</div><div class="big muted-num">${pct}%</div></div>
+      </div>
+      <svg class="hbar waste-share" width="100%" height="14" aria-hidden="true">
+        <rect class="hbar-track" x="0" y="2" width="100%" height="10" rx="5"/>
+        <rect class="hbar-fill waste" x="0" y="2" width="${Math.min(pct, 100)}%" height="10" rx="5"/>
+      </svg>
+      ${people ? `<div class="bchips">${people}</div>` : ''}
+      ${byCat.map(([id, v]) => `
+        <div class="hbar-row">
+          <span class="hbar-label">${esc(cats[id]?.icon ?? '')} ${esc(cats[id]?.name ?? '未分類')}</span>
+          <svg class="hbar" width="100%" height="14" aria-hidden="true"><rect class="hbar-fill waste" x="0" y="2" width="${((v / max) * 100).toFixed(1)}%" height="10" rx="5"/></svg>
+          <span class="hbar-val">${money(v)}</span>
+          <span class="hbar-pct">${Math.round((v / waste) * 100)}%</span>
+        </div>`).join('')}
+      <p class="hint">不含信用卡支出；刷卡的非必要支出可以在「看每一筆」裡看到。</p>
+    </section>`;
 }
 
 // 餐飲 broken down by 餐別 (records without one show as 未分).

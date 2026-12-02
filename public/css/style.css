@@ -540,3 +540,8 @@ select.input { -webkit-appearance: none; appearance: none; }
   background: transparent; color: var(--muted); font-size: .85rem; cursor: pointer; text-align: left;
 }
 .day-card { font-size: .76rem; color: var(--muted); }
+
+/* 非必要 card in 統計 */
+.section-head.flush-head { margin: 0 0 8px; }
+.hbar-track { fill: var(--chip); }
+.waste-share { display: block; margin: 8px 0 6px; }
