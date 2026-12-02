@@ -37,7 +37,7 @@ export async function onRequestGet({ request, env }) {
     // Both people's cards: names for record labels, and my active ones for the payment picker.
     env.DB.prepare(`SELECT ${CARD_COLS} FROM cards ORDER BY user_id, id`),
     // Each person's active 固定支出 total: the daily budget is (monthly budget − this) ÷ days.
-    env.DB.prepare('SELECT user_id, SUM(amount) AS total FROM recurring WHERE active = 1 GROUP BY user_id'),
+    env.DB.prepare('SELECT user_id, SUM(amount) AS total FROM recurring WHERE active = 1 AND category_id != 12 GROUP BY user_id'),
   ]);
 
   // Recurring expenses waiting for "本月要記嗎？" — needs the phone's own date.

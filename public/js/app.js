@@ -270,6 +270,10 @@ function isDailySpend(t) {
 // Card spending is tracked only on the card's own budget, so totals, budgets and stats leave it out.
 const counted = (txns) => txns.filter((t) => !t.card_id);
 
+// Rent counts in 本月支出 and 統計 but never against the monthly budget (or the capybara's mood).
+const RENT = 12;
+const budgetTxns = (txns) => counted(txns).filter((t) => t.category_id !== RENT);
+
 // Daily-budget spending per date (YYYY-MM-DD) for the records given.
 function dailySpendByDate(txns) {
   const m = new Map();
@@ -299,10 +303,12 @@ const emptyState = (text) => `<div class="empty">${capybara('sleeping', { size: 
 // ---------- screens ----------
 function homeScreen() {
   const all = visible();          // every record, for the recent list
-  const txns = counted(all);      // without card spending, for totals and budgets
+  const txns = counted(all);      // without card spending: 本月支出 and 結餘 (rent included)
   const sum = totals(txns);
+  const inBudget = budgetTxns(all); // also without rent: what the budget and the capybara follow
+  const bsum = totals(inBudget);
   const budget = currentBudget();
-  const [m, moodText] = mood(txns, sum, budget);
+  const [m, moodText] = mood(inBudget, bsum, budget);
   const cats = catMap();
   const recent = all.slice(0, 5);
   const cardSpent = all.filter((t) => t.card_id && t.type === 'expense').reduce((s, t) => s + t.amount, 0);
@@ -331,7 +337,7 @@ function homeScreen() {
       <button class="add-btn income" data-action="add" data-type="income">＋ 收入</button>
     </div>
     ${todayCard(txns)}
-    ${homeBudgetCard(sum, budget, txns, cats)}
+    ${homeBudgetCard(bsum, budget, inBudget, cats)}
     <div class="section-head"><h2>最近紀錄</h2>${all.length > 5 ? '<button class="link-btn" data-action="go" data-tab="list">看全部 ›</button>' : ''}</div>
     ${recent.length ? `<div class="records">${recent.map((t) => recordRow(t, cats)).join('')}</div>` : `<div class="records">${emptyState('按上面的按鈕記第一筆帳吧')}</div>`}
     ${homeTiles()}`;
@@ -431,7 +437,7 @@ function homeBudgetCard(sum, budget, txns, cats) {
     })
     .join('');
   return `<button class="card budget-card tappable" data-action="go" data-tab="budget">
-      <span class="budget-head"><span class="strong">本月預算</span>
+      <span class="budget-head"><span class="strong">本月預算 <small class="muted">不含房租、信用卡</small></span>
         <span class="${left < 0 ? 'over-text' : 'muted'}">${left < 0 ? `超支 ${money(-left)}` : `還剩 ${money(left)}`} / ${money(budget.total)}</span></span>
       ${budgetBar(sum.expense / budget.total)}
       ${chips ? `<span class="bchips">${chips}</span>` : ''}
@@ -440,7 +446,7 @@ function homeBudgetCard(sum, budget, txns, cats) {
 
 function budgetScreen() {
   if (state.editingBudget) return budgetEditor();
-  const txns = counted(visible()); // card spending is counted only on the card page
+  const txns = budgetTxns(visible()); // budget leaves out card spending and rent
   const sum = totals(txns);
   const budget = currentBudget();
   const cats = catMap();
@@ -500,6 +506,7 @@ function budgetScreen() {
     ${viewToggle()}
     ${owner ? `<p class="muted small center">${owner}</p>` : ''}
     ${main}
+    ${state.view === 'shared' ? '' : '<p class="hint center">預算不含房租和信用卡支出</p>'}
     ${dailyCalendar(txns)}
     ${rows ? `<div class="section-head"><h2>分類</h2></div><div class="records">${rows}</div>` : ''}
     ${state.view === 'mine' ? `<button class="btn primary" data-action="edit-budget">${budget.total || budget.byCat.size ? '修改預算' : '設定預算'}</button>
@@ -544,7 +551,8 @@ function budgetEditor() {
   const mine = (state.data.budgets ?? []).filter((b) => b.user_id === me.id);
   const total = mine.find((b) => b.category_id === 0)?.amount ?? '';
   const byCat = new Map(mine.filter((b) => b.category_id !== 0).map((b) => [b.category_id, b.amount]));
-  const cats = state.data.categories.filter((c) => c.type === 'expense' && !c.archived);
+  // Rent and 信用卡 are never in the budget, so they get no category budget either.
+  const cats = state.data.categories.filter((c) => c.type === 'expense' && !c.archived && c.id !== RENT && c.id !== 11);
   return `
     <div class="month-bar"><div class="month">設定預算</div></div>
     <section class="card">

@@ -62,6 +62,7 @@ INSERT OR IGNORE INTO categories (id, type, name, icon, sort_order, daily) VALUE
   (9, 'expense', '其他', '📦', 9, 1),
   (10, 'expense', '寵物', '🐾', 10, 1),
   (11, 'expense', '信用卡', '💳', 11, 0),  -- card spending recorded as its own item (must be paid by card)
+  (12, 'expense', '房租', '🔑', 12, 0),    -- rent: counted in totals but never in the monthly or daily budget
   (101, 'income', '薪水', '💰', 1, 0),
   (102, 'income', '獎金', '🎉', 2, 0),
   (103, 'income', '投資', '📈', 3, 0),
