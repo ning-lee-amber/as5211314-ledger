@@ -1,54 +1,57 @@
+/* Green hills theme: colours taken from the watercolour hills picture (public/img/hills.webp). */
 :root {
-  --bg: #FBF6EE;
+  --bg: #F5FAF2;
   --card: #FFFFFF;
-  --text: #3B2A1A;
-  --muted: #8A7663;
-  --line: #EADFCF;
-  --chip: #F4ECE1;
-  --primary: #9C6B3D;
+  --text: #1F3A2C;
+  --muted: #5F7B6B;
+  --line: #DCEADB;
+  --chip: #EAF4E7;
+  --primary: #2E8B57;
   --primary-text: #FFFFFF;
-  --expense: #D9693F;
-  --expense-bg: #FBE6DD;
-  --expense-btn: #F0997B;
-  --expense-btn-text: #4A1B0C;
-  --income: #23876F;
-  --income-bg: #DDF3EC;
-  --income-btn: #6BD3B4;
-  --income-btn-text: #04342C;
-  --summary-bg: #FCEFD8;
-  --summary-text: #5A3A1C;
-  --summary-muted: #8C6239;
+  --expense: #B5562E;
+  --expense-bg: #FBEFE3;
+  --expense-btn: #E8D36B;
+  --expense-btn-text: #3E3505;
+  --income: #1E8A6E;
+  --income-bg: #E0F3EE;
+  --income-btn: #7FCAD3;
+  --income-btn-text: #0B3A41;
+  --summary-bg: #E6F4E0;
+  --summary-text: #1F4A33;
+  --summary-muted: #4E7A5E;
   --yuzu: #F4A93B;
+  --bar: #8CC63F;
   --danger: #B42318;
-  --ok-bg: #E7F6EF;
-  --ok-text: #11643F;
+  --ok-bg: #E4F4E8;
+  --ok-text: #1E6B3A;
   --err-bg: #FDECEA;
   --err-text: #9B1C13;
-  --shadow: 0 8px 30px rgba(59, 42, 26, 0.18);
+  --shadow: 0 8px 30px rgba(31, 58, 44, 0.16);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #17120D;
-    --card: #221B14;
-    --text: #F2E8DC;
-    --muted: #B3A08C;
-    --line: #3A2F24;
-    --chip: #2E251C;
-    --primary: #D9A56E;
-    --primary-text: #2A1A0B;
-    --expense: #F09A78;
-    --expense-bg: #3B2219;
-    --expense-btn: #E8825F;
-    --expense-btn-text: #2B0F05;
-    --income: #5CCDB0;
-    --income-bg: #173229;
-    --income-btn: #3FB59A;
-    --income-btn-text: #03241D;
-    --summary-bg: #33261A;
-    --summary-text: #F6DFC1;
-    --summary-muted: #CDAE8A;
+    --bg: #0F1D16;
+    --card: #16291F;
+    --text: #E6F2EA;
+    --muted: #9DB8A8;
+    --line: #24402F;
+    --chip: #1C3427;
+    --primary: #6CCB8F;
+    --primary-text: #0B2416;
+    --expense: #F0B08F;
+    --expense-bg: #36261A;
+    --expense-btn: #CDB94E;
+    --expense-btn-text: #231E02;
+    --income: #6FD3BC;
+    --income-bg: #133229;
+    --income-btn: #4FA9B6;
+    --income-btn-text: #04232A;
+    --summary-bg: #1B3325;
+    --summary-text: #DDF2E3;
+    --summary-muted: #A8CDB4;
+    --bar: #8CC63F;
     --danger: #FF8A7A;
     --ok-bg: #12301F;
     --ok-text: #8FE0B4;
@@ -226,7 +229,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0 14px; }
   border: 1px solid var(--line); background: var(--card); border-radius: 999px;
   padding: 5px 12px; font-size: .85rem; cursor: pointer; color: var(--muted);
 }
-.chip[aria-pressed="true"] { background: var(--summary-bg); border-color: var(--yuzu); color: var(--summary-text); }
+.chip[aria-pressed="true"] { background: var(--summary-bg); border-color: var(--primary); color: var(--summary-text); }
 
 .empty { text-align: center; padding: 20px 12px 24px; color: var(--muted); }
 .empty .capy { margin: 0 auto 6px; }
@@ -280,7 +283,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0 14px; }
   font-size: .82rem; cursor: pointer;
 }
 .cat .e { font-size: 22px; line-height: 1.2; }
-.cat[aria-pressed="true"] { border-color: var(--yuzu); background: var(--summary-bg); color: var(--summary-text); font-weight: 600; }
+.cat[aria-pressed="true"] { border-color: var(--primary); background: var(--summary-bg); color: var(--summary-text); font-weight: 600; }
 .form-row { display: flex; gap: 10px; margin-top: 14px; }
 .form-row > * { flex: 1; min-width: 0; }
 .toggle-row {
@@ -295,7 +298,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0 14px; }
   content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%;
   background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s;
 }
-.switch input:checked + span { background: var(--yuzu); }
+.switch input:checked + span { background: var(--primary); }
 .switch input:checked + span::after { transform: translateX(20px); }
 .form-error { color: var(--err-text); font-size: .88rem; margin: 10px 2px 0; min-height: 1.2em; }
 
@@ -321,7 +324,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0 14px; }
 .budget-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: .92rem; }
 .bbar { display: block; margin: 8px 0 4px; overflow: visible; }
 .bbar-track { fill: var(--chip); }
-.bbar-fill { fill: var(--yuzu); }
+.bbar-fill { fill: var(--bar); }
 .bbar.warn .bbar-fill { fill: #EE8A3C; }
 .bbar.over .bbar-fill { fill: var(--danger); }
 .bbar-yuzu { fill: #F4A93B; stroke: #C27A1C; stroke-width: 1.5; }
@@ -370,7 +373,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0 14px; }
 /* Phase 3: category manager */
 .icon-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .icon-pick { border: 1.5px solid transparent; background: var(--chip); border-radius: 12px; font-size: 22px; padding: 6px 0; cursor: pointer; }
-.icon-pick[aria-pressed="true"] { border-color: var(--yuzu); background: var(--summary-bg); }
+.icon-pick[aria-pressed="true"] { border-color: var(--primary); background: var(--summary-bg); }
 
 /* Phase 4: home tiles */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -482,7 +485,7 @@ select.input { -webkit-appearance: none; appearance: none; }
   border: 1.5px solid var(--line); background: var(--chip); border-radius: 999px; padding: 7px 12px;
   font-size: .85rem; cursor: pointer; color: var(--text);
 }
-.pay[aria-pressed="true"] { border-color: var(--yuzu); background: var(--summary-bg); color: var(--summary-text); font-weight: 600; }
+.pay[aria-pressed="true"] { border-color: var(--primary); background: var(--summary-bg); color: var(--summary-text); font-weight: 600; }
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
 .swatch-btn { width: 36px; height: 36px; border-radius: 50%; border: 3px solid transparent; background: var(--card-bg); cursor: pointer; }
 .swatch-btn[aria-pressed="true"] { border-color: var(--text); }
@@ -508,7 +511,7 @@ select.input { -webkit-appearance: none; appearance: none; }
 .cal-cell.ok i, .cal-cell.zero i { color: var(--income); }
 .cal-cell.over { background: var(--err-bg); }
 .cal-cell.over i { color: var(--danger); }
-.cal-cell.today { box-shadow: inset 0 0 0 2px var(--yuzu); }
+.cal-cell.today { box-shadow: inset 0 0 0 2px var(--primary); }
 
 /* 非必要 */
 .record-line { display: flex; align-items: center; }
@@ -528,7 +531,7 @@ select.input { -webkit-appearance: none; appearance: none; }
 .hbar-row { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) 4.5em 2.8em; align-items: center; gap: 8px; padding: 5px 0; font-size: .9rem; }
 .hbar-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hbar { display: block; }
-.hbar-fill { fill: var(--yuzu); }
+.hbar-fill { fill: var(--bar); }
 .hbar-fill.waste { fill: var(--expense-btn); }
 .hbar-val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .hbar-pct { text-align: right; color: var(--muted); font-size: .8rem; }
@@ -545,3 +548,54 @@ select.input { -webkit-appearance: none; appearance: none; }
 .section-head.flush-head { margin: 0 0 8px; }
 .hbar-track { fill: var(--chip); }
 .waste-share { display: block; margin: 8px 0 6px; }
+
+/* Hills picture. Which places show it is chosen by classes on <body>:
+   hills-top (behind the top of the home screen), hills-login, hills-bottom (end of every page).
+   multiply blends the picture's white paper sky into the page colour, so there is no white box. */
+body { overflow-x: hidden; }
+
+body.hills-top #screen[data-route="home"] { position: relative; isolation: isolate; background: var(--bg); }
+body.hills-top #screen[data-route="home"] { padding-top: 140px; }
+body.hills-top #screen[data-route="home"]::before {
+  content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  width: 100vw; height: 180px; z-index: -1; pointer-events: none;
+  background: url("/img/hills.webp") center 100% / cover no-repeat; mix-blend-mode: multiply;
+  -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent);
+  mask-image: linear-gradient(to bottom, #000 75%, transparent);
+}
+
+body.hills-login #login-view { position: relative; min-height: 100vh; padding-bottom: 280px; isolation: isolate; background: var(--bg); }
+body.hills-login #login-view::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 300px; z-index: -1; pointer-events: none;
+  background: url("/img/hills.webp") center bottom / cover no-repeat; mix-blend-mode: multiply;
+}
+
+/* The band is pinned to the bottom of the page (the page is at least one screen tall),
+   so on short pages it still sits right on the tab bar instead of floating mid-screen. */
+body.hills-bottom .screen {
+  position: relative; isolation: isolate; background: var(--bg); min-height: 100vh; min-height: 100dvh;
+  padding-bottom: calc(96px + 178px + env(safe-area-inset-bottom));
+}
+body.hills-bottom .screen::after {
+  content: ""; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); z-index: -1;
+  width: 100vw; height: calc(150px + 96px + env(safe-area-inset-bottom)); pointer-events: none;
+  background: url("/img/hills.webp") center 88% / cover no-repeat; mix-blend-mode: multiply;
+  -webkit-mask-image: linear-gradient(to top, #000 65%, transparent);
+  mask-image: linear-gradient(to top, #000 65%, transparent);
+}
+
+/* At night multiply would turn the hills black, so show them dimmed instead and fade the paper sky out. */
+@media (prefers-color-scheme: dark) {
+  body.hills-top #screen[data-route="home"]::before,
+  body.hills-login #login-view::after,
+  body.hills-bottom .screen::after { mix-blend-mode: normal; filter: brightness(.5) saturate(.85); }
+  body.hills-login #login-view::after,
+  body.hills-bottom .screen::after {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 25%, #000 65%);
+    mask-image: linear-gradient(to bottom, transparent 25%, #000 65%);
+  }
+  body.hills-top #screen[data-route="home"]::before {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 5%, #000 45%, #000 70%, transparent);
+    mask-image: linear-gradient(to bottom, transparent 5%, #000 45%, #000 70%, transparent);
+  }
+}

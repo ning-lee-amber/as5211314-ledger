@@ -848,6 +848,7 @@ function render() {
       ? extras.screen(route)
       : { home: homeScreen, list: listScreen, stats: statsScreen, budget: budgetScreen, settings: settingsScreen, waste: wasteScreen }[route]();
   if (route !== 'budget') state.editingBudget = false;
+  $('screen').dataset.route = route; // lets the theme style one screen (e.g. hills on home)
   $('screen').innerHTML = html;
   if (route === 'settings') notifyCard.render();
 }
